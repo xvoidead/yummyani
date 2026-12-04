@@ -5,6 +5,7 @@ import UIKit
 @main
 struct YummyAniApp: App {
     @StateObject private var library = LibraryStore()
+    @StateObject private var account = AccountStore()
 
     init() {
         Self.configureURLCache()
@@ -15,6 +16,7 @@ struct YummyAniApp: App {
         WindowGroup {
             RootTabView()
                 .environmentObject(library)
+                .environmentObject(account)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
         }
@@ -32,14 +34,14 @@ struct YummyAniApp: App {
         let navigationAppearance = UINavigationBarAppearance()
         navigationAppearance.configureWithOpaqueBackground()
         navigationAppearance.backgroundColor = UIColor(Theme.background)
-        navigationAppearance.shadowColor = .clear
+        navigationAppearance.shadowColor = UIColor(Theme.stroke)
         navigationAppearance.titleTextAttributes = [
             .foregroundColor: UIColor(Theme.textPrimary),
-            .font: UIFont.systemFont(ofSize: 17, weight: .semibold)
+            .font: UIFont.app(17, weight: .semibold)
         ]
         navigationAppearance.largeTitleTextAttributes = [
             .foregroundColor: UIColor(Theme.textPrimary),
-            .font: UIFont.systemFont(ofSize: 34, weight: .bold)
+            .font: UIFont.app(30, weight: .bold)
         ]
 
         UINavigationBar.appearance().standardAppearance = navigationAppearance
@@ -50,10 +52,29 @@ struct YummyAniApp: App {
         let tabAppearance = UITabBarAppearance()
         tabAppearance.configureWithOpaqueBackground()
         tabAppearance.backgroundColor = UIColor(Theme.backgroundElevated)
-        tabAppearance.shadowColor = UIColor.white.withAlphaComponent(0.08)
+        tabAppearance.shadowColor = UIColor(Theme.stroke)
+
+        let itemAppearance = UITabBarItemAppearance()
+        itemAppearance.normal.iconColor = UIColor(Theme.textTertiary)
+        itemAppearance.normal.titleTextAttributes = [
+            .foregroundColor: UIColor(Theme.textTertiary),
+            .font: UIFont.app(9, weight: .semibold)
+        ]
+        itemAppearance.selected.iconColor = UIColor(Theme.brand)
+        itemAppearance.selected.titleTextAttributes = [
+            .foregroundColor: UIColor(Theme.brand),
+            .font: UIFont.app(9, weight: .bold)
+        ]
+
+        tabAppearance.stackedLayoutAppearance = itemAppearance
+        tabAppearance.inlineLayoutAppearance = itemAppearance
+        tabAppearance.compactInlineLayoutAppearance = itemAppearance
 
         UITabBar.appearance().standardAppearance = tabAppearance
         UITabBar.appearance().scrollEdgeAppearance = tabAppearance
         UITabBar.appearance().unselectedItemTintColor = UIColor(Theme.textTertiary)
+
+        UISearchBar.appearance().tintColor = UIColor(Theme.brand)
+        UITextField.appearance(whenContainedInInstancesOf: [UISearchBar.self]).font = UIFont.app(14)
     }
 }

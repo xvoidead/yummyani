@@ -7,6 +7,7 @@ enum APIError: LocalizedError {
     case invalidURL
     case network
     case server(status: Int, message: String?)
+    case unauthorized(message: String?)
     case decoding
     case cancelled
 
@@ -21,11 +22,16 @@ enum APIError: LocalizedError {
                 return message
             }
             switch status {
-            case 401: return "Для этого действия нужна авторизация."
+            case 403: return "Недостаточно прав для этого действия."
             case 404: return "Аниме не найдено."
             case 429: return "Слишком много запросов. Попробуйте позже."
             default: return "Сервер вернул ошибку \(status). Попробуйте ещё раз."
             }
+        case .unauthorized(let message):
+            if let message, !message.isEmpty {
+                return message
+            }
+            return "Сессия истекла. Войдите в аккаунт заново."
         case .decoding:
             return "Не удалось обработать ответ сервера."
         case .cancelled:
@@ -55,6 +61,8 @@ struct APIClient {
         session = URLSession(configuration: configuration)
     }
 
+    // MARK: - Catalog
+
     func anime(query: AnimeQuery) async throws -> [Anime] {
         try await get(path: "/anime", queryItems: query.queryItems)
     }
@@ -79,7 +87,133 @@ struct APIClient {
         try await get(path: "/anime/schedule")
     }
 
+    // MARK: - Account
+
+    func login(login: String, password: String) async throws -> String {
+        let response: LoginResponse = try await request(
+            path: "/profile/login",
+            method: "POST",
+            jsonBody: [
+                "login": login,
+                "password": password,
+                "need_json": true
+            ],
+            requiresAuth: false
+        )
+
+        if response.success == false {
+            throw APIError.unauthorized(message: "Неверный логин или пароль.")
+        }
+
+        guard let token = response.token?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !token.isEmpty else {
+            throw APIError.unauthorized(message: "Не удалось войти. Проверьте логин и пароль.")
+        }
+        return token
+    }
+
+    func profile() async throws -> UserProfile {
+        try await request(path: "/profile", requiresAuth: true)
+    }
+
+    func refreshToken() async throws -> String {
+        let response: TokenResponse = try await request(
+            path: "/profile/token",
+            requiresAuth: true
+        )
+        guard let token = response.token?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !token.isEmpty else {
+            throw APIError.decoding
+        }
+        return token
+    }
+
+    func logout() async throws {
+        try await requestVoid(path: "/profile/logout", method: "POST", requiresAuth: true)
+    }
+
+    /// Избранное пользователя берём из общего списка и фильтруем по `is_fav`.
+    func accountFavorites(userID: Int) async throws -> [RemoteUserListEntry] {
+        let entries: [RemoteUserListEntry] = try await request(
+            path: "/users/\(userID)/lists",
+            requiresAuth: true
+        )
+        return entries.filter(\.isFavorite)
+    }
+
+    func setFavorite(animeID: Int, isFavorite: Bool) async throws {
+        if isFavorite {
+            try await requestVoid(
+                path: "/anime/\(animeID)/list/fav",
+                method: "PUT",
+                jsonBody: ["date": Int(Date().timeIntervalSince1970)],
+                requiresAuth: true
+            )
+        } else {
+            try await requestVoid(
+                path: "/anime/\(animeID)/list/fav",
+                method: "DELETE",
+                requiresAuth: true
+            )
+        }
+    }
+
+    // MARK: - Transport
+
     private func get<T: Decodable>(path: String, queryItems: [URLQueryItem] = []) async throws -> T {
+        try await request(path: path, queryItems: queryItems, requiresAuth: false)
+    }
+
+    private func request<T: Decodable>(
+        path: String,
+        method: String = "GET",
+        queryItems: [URLQueryItem] = [],
+        jsonBody: [String: Any]? = nil,
+        requiresAuth: Bool = false
+    ) async throws -> T {
+        let data = try await perform(
+            path: path,
+            method: method,
+            queryItems: queryItems,
+            jsonBody: jsonBody,
+            requiresAuth: requiresAuth
+        )
+
+        do {
+            let envelope = try JSONDecoder().decode(APIEnvelope<T>.self, from: data)
+            return envelope.response
+        } catch {
+            #if DEBUG
+            let raw = String(data: data, encoding: .utf8)?.prefix(500) ?? ""
+            print("YummyAni decoding error for \(path): \(error)\n\(raw)")
+            #endif
+            throw APIError.decoding
+        }
+    }
+
+    private func requestVoid(
+        path: String,
+        method: String = "GET",
+        queryItems: [URLQueryItem] = [],
+        jsonBody: [String: Any]? = nil,
+        requiresAuth: Bool = false
+    ) async throws {
+        _ = try await perform(
+            path: path,
+            method: method,
+            queryItems: queryItems,
+            jsonBody: jsonBody,
+            requiresAuth: requiresAuth
+        )
+    }
+
+    private func perform(
+        path: String,
+        method: String,
+        queryItems: [URLQueryItem],
+        jsonBody: [String: Any]?,
+        requiresAuth: Bool
+    ) async throws -> Data {
         guard var components = URLComponents(url: AppConfiguration.apiBaseURL, resolvingAgainstBaseURL: false) else {
             throw APIError.invalidURL
         }
@@ -91,13 +225,23 @@ struct APIClient {
         }
 
         var request = URLRequest(url: url)
-        request.httpMethod = "GET"
+        request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("ru", forHTTPHeaderField: "Lang")
         request.setValue("ru-RU,ru;q=0.9", forHTTPHeaderField: "Accept-Language")
         request.setValue(AppConfiguration.userAgent, forHTTPHeaderField: "User-Agent")
+
         if !AppConfiguration.applicationToken.isEmpty {
             request.setValue(AppConfiguration.applicationToken, forHTTPHeaderField: "X-Application")
+        }
+
+        if requiresAuth, let token = AuthTokenStore.token {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+
+        if let jsonBody {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: jsonBody)
         }
 
         let data: Data
@@ -117,22 +261,14 @@ struct APIClient {
         }
 
         guard (200..<300).contains(httpResponse.statusCode) else {
-            throw APIError.server(
-                status: httpResponse.statusCode,
-                message: Self.errorMessage(from: data)
-            )
+            let message = Self.errorMessage(from: data)
+            if httpResponse.statusCode == 401 {
+                throw APIError.unauthorized(message: message)
+            }
+            throw APIError.server(status: httpResponse.statusCode, message: message)
         }
 
-        do {
-            let envelope = try JSONDecoder().decode(APIEnvelope<T>.self, from: data)
-            return envelope.response
-        } catch {
-            #if DEBUG
-            let raw = String(data: data, encoding: .utf8)?.prefix(500) ?? ""
-            print("YummyAni decoding error for \(path): \(error)\n\(raw)")
-            #endif
-            throw APIError.decoding
-        }
+        return data
     }
 
     private static func errorMessage(from data: Data) -> String? {
@@ -174,4 +310,13 @@ private struct APIErrorEnvelope: Decodable {
 private struct APIWarning: Decodable {
     let code: String?
     let message: String?
+}
+
+private struct LoginResponse: Decodable {
+    let success: Bool?
+    let token: String?
+}
+
+private struct TokenResponse: Decodable {
+    let token: String?
 }

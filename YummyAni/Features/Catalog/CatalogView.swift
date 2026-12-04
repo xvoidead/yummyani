@@ -4,27 +4,28 @@ struct CatalogView: View {
     @StateObject private var viewModel = CatalogViewModel()
     @State private var showFilters = false
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 14) {
                     if !popularGenres.isEmpty {
                         quickGenres
                     }
 
                     content
                 }
-                .padding(.top, 4)
-                .padding(.bottom, 28)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Каталог")
+            .navigationTitle("КАТАЛОГ")
+            .navigationBarTitleDisplayMode(.inline)
             .searchable(
                 text: $viewModel.searchText,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Поиск аниме"
+                prompt: "Поиск по названию"
             )
             .onChange(of: viewModel.searchText) { _, _ in
                 viewModel.searchTextChanged()
@@ -40,7 +41,7 @@ struct CatalogView: View {
 
                             if viewModel.filters.activeCount > 0 {
                                 Text("\(viewModel.filters.activeCount)")
-                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .font(.app(9, weight: .bold))
                                     .foregroundStyle(Theme.background)
                                     .frame(minWidth: 15, minHeight: 15)
                                     .background(Circle().fill(Theme.accentSecondary))
@@ -76,7 +77,7 @@ struct CatalogView: View {
 
     private var quickGenres: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 FilterChip(title: "Все", isSelected: viewModel.filters.genres.isEmpty) {
                     guard !viewModel.filters.genres.isEmpty else { return }
                     viewModel.filters.genres = []
@@ -97,7 +98,7 @@ struct CatalogView: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, Theme.contentPadding)
         }
     }
 
@@ -126,10 +127,10 @@ struct CatalogView: View {
                 InlineErrorView(message: message) {
                     Task { await viewModel.reload() }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, Theme.contentPadding)
             }
 
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
                 ForEach(viewModel.items) { anime in
                     NavigationLink {
                         AnimeDetailView(anime: anime)
@@ -143,7 +144,7 @@ struct CatalogView: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, Theme.contentPadding)
 
             if viewModel.isLoadingMore {
                 HStack {
@@ -154,8 +155,9 @@ struct CatalogView: View {
                 }
                 .padding(.vertical, 12)
             } else if !viewModel.hasMore && !viewModel.items.isEmpty {
-                Text("Это все результаты")
-                    .font(.system(size: 12, weight: .medium))
+                Text("ЭТО ВСЕ РЕЗУЛЬТАТЫ")
+                    .font(.app(9, weight: .bold))
+                    .tracking(0.6)
                     .foregroundStyle(Theme.textTertiary)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 8)
@@ -164,29 +166,43 @@ struct CatalogView: View {
     }
 
     private var resultSummary: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(viewModel.isSearching ? "Результаты поиска" : "Подборка")
-                .font(.system(size: 17, weight: .bold, design: .rounded))
+        HStack(alignment: .center, spacing: 7) {
+            Rectangle()
+                .fill(Theme.brand)
+                .frame(width: 3, height: 17)
+
+            Text(viewModel.isSearching ? "РЕЗУЛЬТАТЫ ПОИСКА" : "ПОДБОРКА")
+                .font(.app(13, weight: .bold))
+                .tracking(0.7)
                 .foregroundStyle(Theme.textPrimary)
 
             if viewModel.filters.hasActiveFilters {
-                Text("· фильтры")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
+                Text("ФИЛЬТРЫ")
+                    .font(.app(8, weight: .bold))
+                    .tracking(0.4)
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Theme.accent)
+                    .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
             }
 
             Spacer()
+
+            Text("\(viewModel.items.count)")
+                .font(.app(11, weight: .bold))
+                .foregroundStyle(Theme.textTertiary)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Theme.contentPadding)
     }
 
     private var skeletonGrid: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
             ForEach(0..<12, id: \.self) { _ in
                 PosterSkeleton()
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
+        .padding(.horizontal, Theme.contentPadding)
+        .padding(.top, 4)
     }
 }

@@ -5,10 +5,13 @@ struct HomeView: View {
     @EnvironmentObject private var library: LibraryStore
     @StateObject private var viewModel = HomeViewModel()
 
+    let onAccountTap: () -> Void
+    let onSearchTap: () -> Void
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 28) {
+                LazyVStack(alignment: .leading, spacing: 22) {
                     if viewModel.isLoading && viewModel.trending.isEmpty {
                         HomeSkeleton()
                     } else if let message = viewModel.errorMessage, viewModel.trending.isEmpty {
@@ -24,18 +27,19 @@ struct HomeView: View {
                                 FeaturedCard(anime: featured)
                             }
                             .buttonStyle(.plain)
-                            .padding(.top, 4)
+                            .padding(.horizontal, Theme.contentPadding)
+                            .padding(.top, 10)
                         }
 
                         if !library.continueWatching.isEmpty {
-                            VStack(alignment: .leading, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 10) {
                                 SectionHeader(
                                     title: "Продолжить",
                                     subtitle: "Вы остановились здесь"
                                 )
 
                                 ScrollView(.horizontal, showsIndicators: false) {
-                                    LazyHStack(spacing: 12) {
+                                    LazyHStack(spacing: 8) {
                                         ForEach(library.continueWatching) { entry in
                                             NavigationLink {
                                                 AnimeDetailLoaderView(
@@ -48,7 +52,7 @@ struct HomeView: View {
                                             .buttonStyle(.plain)
                                         }
                                     }
-                                    .padding(.horizontal, 20)
+                                    .padding(.horizontal, Theme.contentPadding)
                                 }
                             }
                         }
@@ -80,11 +84,16 @@ struct HomeView: View {
 
                     HomeFooter()
                 }
-                .padding(.bottom, 24)
+                .padding(.bottom, 20)
             }
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Yummy Anime")
-            .navigationBarTitleDisplayMode(.large)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                SiteTopBar(
+                    onAccountTap: onAccountTap,
+                    onSearchTap: onSearchTap
+                )
+            }
+            .toolbar(.hidden, for: .navigationBar)
             .refreshable {
                 await viewModel.refresh()
             }
@@ -101,21 +110,21 @@ private struct AnimeHorizontalRow: View {
     let anime: [Anime]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: title, subtitle: subtitle)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                LazyHStack(alignment: .top, spacing: 8) {
                     ForEach(anime) { item in
                         NavigationLink {
                             AnimeDetailView(anime: item)
                         } label: {
-                            AnimePosterCard(anime: item, width: 134)
+                            AnimePosterCard(anime: item, width: 122)
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, Theme.contentPadding)
             }
         }
     }
@@ -123,28 +132,28 @@ private struct AnimeHorizontalRow: View {
 
 private struct HomeSkeleton: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
+        VStack(alignment: .leading, spacing: 22) {
+            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
                 .fill(Theme.surface)
-                .frame(height: 470)
-                .padding(.horizontal, 20)
-                .padding(.top, 4)
+                .frame(height: 372)
+                .padding(.horizontal, Theme.contentPadding)
+                .padding(.top, 10)
 
             ForEach(0..<2, id: \.self) { _ in
-                VStack(alignment: .leading, spacing: 12) {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                VStack(alignment: .leading, spacing: 10) {
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
                         .fill(Theme.surface)
-                        .frame(width: 170, height: 21)
-                        .padding(.horizontal, 20)
+                        .frame(width: 150, height: 19)
+                        .padding(.horizontal, Theme.contentPadding)
 
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 12) {
+                        HStack(spacing: 8) {
                             ForEach(0..<4, id: \.self) { _ in
                                 PosterSkeleton()
-                                    .frame(width: 134)
+                                    .frame(width: 122)
                             }
                         }
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, Theme.contentPadding)
                     }
                 }
             }
@@ -154,15 +163,16 @@ private struct HomeSkeleton: View {
 
 private struct HomeFooter: View {
     var body: some View {
-        VStack(spacing: 6) {
-            Text("Данные и видео предоставлены yummyani.me")
-                .font(.system(size: 11, weight: .medium))
+        VStack(spacing: 4) {
+            Text("ДАННЫЕ И ВИДЕО ПРЕДОСТАВЛЕНЫ YUMMYANI.ME")
+                .font(.app(9, weight: .semibold))
+                .tracking(0.5)
                 .foregroundStyle(Theme.textTertiary)
             Text("Неофициальный клиент для личного использования")
-                .font(.system(size: 10, weight: .regular))
+                .font(.app(9, weight: .regular))
                 .foregroundStyle(Theme.textTertiary.opacity(0.8))
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 10)
+        .padding(.top, 8)
     }
 }

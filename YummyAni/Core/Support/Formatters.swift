@@ -72,6 +72,12 @@ enum Formatters {
         timeFormatter.string(from: date)
     }
 
+    static func monthYear(_ unixTimestamp: Int) -> String? {
+        guard unixTimestamp > 0 else { return nil }
+        let date = Date(timeIntervalSince1970: TimeInterval(unixTimestamp))
+        return monthYearFormatter.string(from: date)
+    }
+
     static func relativeDayTitle(for date: Date, calendar: Calendar = .current) -> String {
         if calendar.isDateInToday(date) { return "Сегодня" }
         if calendar.isDateInTomorrow(date) { return "Завтра" }
@@ -125,6 +131,13 @@ enum Formatters {
         let formatter = DateFormatter()
         formatter.locale = ruLocale
         formatter.dateFormat = "LLL"
+        return formatter
+    }()
+
+    private static let monthYearFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = ruLocale
+        formatter.dateFormat = "LLLL yyyy"
         return formatter
     }()
 

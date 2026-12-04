@@ -22,6 +22,7 @@ struct AnimeDetailLoaderView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background.ignoresSafeArea())
+        .toolbar(.visible, for: .navigationBar)
         .navigationTitle(viewModel.anime == nil ? title : "")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -35,8 +36,9 @@ struct AnimeDetailLoaderView: View {
                 .tint(Theme.accent)
                 .scaleEffect(1.15)
 
-            Text("Загружаем аниме…")
-                .font(.system(size: 13, weight: .medium))
+            Text("ЗАГРУЖАЕМ АНИМЕ…")
+                .font(.app(10, weight: .bold))
+                .tracking(0.7)
                 .foregroundStyle(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

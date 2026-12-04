@@ -1,15 +1,21 @@
 import SwiftUI
 
 struct RootTabView: View {
+    @EnvironmentObject private var account: AccountStore
+    @EnvironmentObject private var library: LibraryStore
     @State private var selectedTab = 0
+    @State private var showAccount = false
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            HomeView()
-                .tabItem {
-                    Label("Главная", systemImage: "house.fill")
-                }
-                .tag(0)
+            HomeView(
+                onAccountTap: { showAccount = true },
+                onSearchTap: { selectedTab = 1 }
+            )
+            .tabItem {
+                Label("Главная", systemImage: "house.fill")
+            }
+            .tag(0)
 
             CatalogView()
                 .tabItem {
@@ -23,11 +29,23 @@ struct RootTabView: View {
                 }
                 .tag(2)
 
-            LibraryView()
+            LibraryView(onAccountTap: { showAccount = true })
                 .tabItem {
                     Label("Моё", systemImage: "heart.fill")
                 }
                 .tag(3)
+        }
+        .sheet(isPresented: $showAccount) {
+            AccountSheet()
+        }
+        .task {
+            await account.restoreSession()
+        }
+        .onChange(of: account.profile?.id) { _, profileID in
+            guard profileID != nil else { return }
+            Task {
+                await account.synchronizeFavorites(with: library)
+            }
         }
     }
 }

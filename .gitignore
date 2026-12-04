@@ -22,3 +22,6 @@ Package.resolved
 # Env / secrets
 .env
 Secrets.xcconfig
+
+# Local tooling artifacts
+Design/

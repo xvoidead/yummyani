@@ -26,17 +26,17 @@ struct CatalogFiltersView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 10) {
                     genresSection
                     typesSection
                     statusSection
                     yearsSection
                     sortSection
                 }
-                .padding(20)
+                .padding(Theme.contentPadding)
             }
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Фильтры")
+            .navigationTitle("ФИЛЬТРЫ")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -55,7 +55,7 @@ struct CatalogFiltersView: View {
     private var genresSection: some View {
         section(title: "Жанры") {
             if let genreCatalog, !genreCatalog.genres.isEmpty {
-                FlowLayout(spacing: 8, lineSpacing: 8) {
+                FlowLayout(spacing: 6, lineSpacing: 6) {
                     ForEach(genreCatalog.genres) { genre in
                         FilterChip(
                             title: genre.title,
@@ -67,7 +67,7 @@ struct CatalogFiltersView: View {
                 }
             } else {
                 Text("Жанры загружаются…")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.app(12, weight: .medium))
                     .foregroundStyle(Theme.textTertiary)
             }
         }
@@ -75,7 +75,7 @@ struct CatalogFiltersView: View {
 
     private var typesSection: some View {
         section(title: "Тип") {
-            FlowLayout(spacing: 8, lineSpacing: 8) {
+            FlowLayout(spacing: 6, lineSpacing: 6) {
                 ForEach(CatalogType.allCases) { type in
                     FilterChip(title: type.title, isSelected: draft.types.contains(type)) {
                         if draft.types.contains(type) {
@@ -91,7 +91,7 @@ struct CatalogFiltersView: View {
 
     private var statusSection: some View {
         section(title: "Статус") {
-            FlowLayout(spacing: 8, lineSpacing: 8) {
+            FlowLayout(spacing: 6, lineSpacing: 6) {
                 ForEach(CatalogStatus.allCases) { status in
                     FilterChip(
                         title: status.title,
@@ -147,17 +147,17 @@ struct CatalogFiltersView: View {
             } label: {
                 HStack {
                     Text(draft.sort.title)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.app(12, weight: .semibold))
                         .foregroundStyle(Theme.textPrimary)
                     Spacer()
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.textTertiary)
                 }
-                .padding(.horizontal, 13)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 10)
                 .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(Theme.surfaceRaised)
                 )
             }
@@ -165,17 +165,18 @@ struct CatalogFiltersView: View {
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Button {
                 draft = CatalogFilters()
             } label: {
-                Text("Сбросить")
-                    .font(.system(size: 15, weight: .semibold))
+                Text("СБРОСИТЬ")
+                    .font(.app(10, weight: .bold))
+                    .tracking(0.5)
                     .foregroundStyle(Theme.textSecondary)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 14)
+                    .padding(.horizontal, 16)
+                    .frame(height: 44)
                     .background(
-                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
                             .fill(Theme.surface)
                     )
             }
@@ -185,20 +186,21 @@ struct CatalogFiltersView: View {
                 onApply(draft)
                 dismiss()
             } label: {
-                Text("Применить")
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundStyle(Theme.background)
+                Text("ПРИМЕНИТЬ")
+                    .font(.app(12, weight: .bold))
+                    .tracking(0.7)
+                    .foregroundStyle(Theme.onAccent)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
+                    .frame(height: 44)
                     .background(
-                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
                             .fill(Theme.accentGradient)
                     )
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 12)
+        .padding(.horizontal, Theme.contentPadding)
+        .padding(.top, 10)
         .padding(.bottom, 8)
         .background(
             Theme.backgroundElevated
@@ -212,16 +214,23 @@ struct CatalogFiltersView: View {
     }
 
     private func section<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .foregroundStyle(Theme.textPrimary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                Rectangle()
+                    .fill(Theme.brand)
+                    .frame(width: 3, height: 16)
+                Text(title.uppercased())
+                    .font(.app(12, weight: .bold))
+                    .tracking(0.6)
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer(minLength: 0)
+            }
 
             content()
         }
-        .padding(16)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCard(cornerRadius: 16)
+        .surfaceCard()
     }
 
     private func yearMenu(title: String, year: Int?, onSelect: @escaping (Int?) -> Void) -> some View {
@@ -233,11 +242,12 @@ struct CatalogFiltersView: View {
         } label: {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(size: 10, weight: .medium))
+                    Text(title.uppercased())
+                        .font(.app(8, weight: .bold))
+                        .tracking(0.4)
                         .foregroundStyle(Theme.textTertiary)
                     Text(year.map { String($0) } ?? "Любой")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.app(12, weight: .semibold))
                         .foregroundStyle(Theme.textPrimary)
                 }
                 Spacer(minLength: 4)
@@ -245,11 +255,10 @@ struct CatalogFiltersView: View {
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(Theme.textTertiary)
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 9)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .fill(Theme.surfaceRaised)
             )
         }

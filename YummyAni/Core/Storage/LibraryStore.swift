@@ -5,14 +5,36 @@ import Combine
 final class LibraryStore: ObservableObject {
     @Published private(set) var favorites: [StoredAnime] = []
     @Published private(set) var history: [HistoryEntry] = []
+    /// Несинхронизированные изменения избранного: `true` — добавить, `false` — удалить.
+    @Published private(set) var pendingFavoriteChanges: [Int: Bool] = [:]
+    /// Был ли хотя бы один успешный обмен избранным с аккаунтом.
+    @Published private(set) var hasSyncedFavorites = false
 
     private let defaults: UserDefaults
     private let favoritesKey = "yummyani.favorites.v1"
     private let historyKey = "yummyani.history.v1"
+    private let pendingKey = "yummyani.favorites.pending.v1"
+    private let syncedKey = "yummyani.favorites.synced.v1"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         load()
+
+        hasSyncedFavorites = defaults.bool(forKey: syncedKey)
+        if let data = defaults.data(forKey: pendingKey),
+           let decoded = try? JSONDecoder().decode([String: Bool].self, from: data) {
+            var pending: [Int: Bool] = [:]
+            for (key, value) in decoded {
+                if let id = Int(key) {
+                    pending[id] = value
+                }
+            }
+            pendingFavoriteChanges = pending
+        }
+    }
+
+    var favoritesDirty: Bool {
+        !pendingFavoriteChanges.isEmpty
     }
 
     var continueWatching: [HistoryEntry] {
@@ -30,18 +52,46 @@ final class LibraryStore: ObservableObject {
         favorites.contains(where: { $0.id == animeID })
     }
 
-    func toggleFavorite(_ anime: Anime) {
+    /// Переключает избранное и возвращает новое состояние.
+    @discardableResult
+    func toggleFavorite(_ anime: Anime) -> Bool {
         if let index = favorites.firstIndex(where: { $0.id == anime.id }) {
             favorites.remove(at: index)
-        } else {
-            favorites.insert(StoredAnime(anime: anime), at: 0)
+            setPending(anime.id, isFavorite: false)
+            saveFavorites()
+            return false
         }
+        favorites.insert(StoredAnime(anime: anime), at: 0)
+        setPending(anime.id, isFavorite: true)
         saveFavorites()
+        return true
     }
 
     func removeFavorite(id: Int) {
         favorites.removeAll(where: { $0.id == id })
+        setPending(id, isFavorite: false)
         saveFavorites()
+    }
+
+    /// Заменяет локальный список избранного данными сервера.
+    func replaceFavorites(_ items: [StoredAnime]) {
+        var seen = Set<Int>()
+        favorites = items.filter { seen.insert($0.id).inserted }
+        saveFavorites()
+    }
+
+    /// Сервер принял все накопленные изменения.
+    func markFavoritesSynced() {
+        pendingFavoriteChanges = [:]
+        hasSyncedFavorites = true
+        defaults.set(true, forKey: syncedKey)
+        savePending()
+    }
+
+    /// Сервер принял изменение одного тайтла.
+    func markFavoriteSynced(id: Int) {
+        pendingFavoriteChanges.removeValue(forKey: id)
+        savePending()
     }
 
     func recordWatch(animeID: Int, title: String, animeURL: String?, posterURL: URL?, video: Video) {
@@ -83,7 +133,11 @@ final class LibraryStore: ObservableObject {
     }
 
     func clearFavorites() {
+        for item in favorites {
+            pendingFavoriteChanges[item.id] = false
+        }
         favorites = []
+        savePending()
         saveFavorites()
     }
 
@@ -96,6 +150,17 @@ final class LibraryStore: ObservableObject {
            let decoded = try? JSONDecoder().decode([HistoryEntry].self, from: data) {
             history = decoded
         }
+    }
+
+    private func setPending(_ id: Int, isFavorite: Bool) {
+        pendingFavoriteChanges[id] = isFavorite
+        savePending()
+    }
+
+    private func savePending() {
+        let encoded = Dictionary(uniqueKeysWithValues: pendingFavoriteChanges.map { (String($0.key), $0.value) })
+        guard let data = try? JSONEncoder().encode(encoded) else { return }
+        defaults.set(data, forKey: pendingKey)
     }
 
     private func saveFavorites() {
@@ -118,14 +183,34 @@ struct StoredAnime: Codable, Identifiable, Hashable {
     let typeName: String?
     let rating: Double?
 
+    init(
+        id: Int,
+        title: String,
+        animeURL: String?,
+        posterURL: String?,
+        year: Int?,
+        typeName: String?,
+        rating: Double?
+    ) {
+        self.id = id
+        self.title = title
+        self.animeURL = animeURL
+        self.posterURL = posterURL
+        self.year = year
+        self.typeName = typeName
+        self.rating = rating
+    }
+
     init(anime: Anime) {
-        id = anime.id
-        title = anime.title
-        animeURL = anime.animeURL
-        posterURL = anime.poster?.cardURL?.absoluteString
-        year = anime.year
-        typeName = anime.typeName
-        rating = anime.rating?.average
+        self.init(
+            id: anime.id,
+            title: anime.title,
+            animeURL: anime.animeURL,
+            posterURL: anime.poster?.cardURL?.absoluteString,
+            year: anime.year,
+            typeName: anime.typeName,
+            rating: anime.rating?.average
+        )
     }
 
     var posterRemoteURL: URL? {

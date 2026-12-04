@@ -93,20 +93,23 @@ struct PlayerView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(Color.white.opacity(0.12)))
+                    .frame(width: 36, height: 36)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Color.white.opacity(0.12))
+                    )
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Закрыть плеер")
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(anime.title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.app(14, weight: .semibold))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
 
                 Text(subtitle)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.app(11, weight: .medium))
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
             }
@@ -131,13 +134,21 @@ struct PlayerView: View {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Theme.textPrimary)
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(Color.white.opacity(0.12)))
+                    .frame(width: 36, height: 36)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Color.white.opacity(0.12))
+                    )
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Theme.contentPadding)
         .padding(.top, 8)
-        .padding(.bottom, 10)
+        .padding(.bottom, 9)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Theme.brand)
+                .frame(height: 2)
+        }
     }
 
     // MARK: - Video
@@ -155,7 +166,7 @@ struct PlayerView: View {
                         .font(.system(size: 28, weight: .medium))
                         .foregroundStyle(Theme.textTertiary)
                     Text("Это видео недоступно")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.app(13, weight: .medium))
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
@@ -173,12 +184,13 @@ struct PlayerView: View {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(selectedVideo.map { episodeTitle(for: $0) } ?? "Плеер")
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .font(.app(17, weight: .bold))
                             .foregroundStyle(Theme.textPrimary)
 
                         if let group = currentGroup {
-                            Text("\(group.dubbing) · \(group.player)")
-                                .font(.system(size: 11, weight: .medium))
+                            Text("\(group.dubbing.uppercased()) · \(group.player.uppercased())")
+                                .font(.app(9, weight: .semibold))
+                                .tracking(0.3)
                                 .foregroundStyle(Theme.textTertiary)
                         }
                     }
@@ -194,14 +206,19 @@ struct PlayerView: View {
                     groupSelector
                 }
 
-                HStack {
-                    Text("Серии")
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                HStack(spacing: 8) {
+                    Rectangle()
+                        .fill(Theme.brand)
+                        .frame(width: 3, height: 17)
+
+                    Text("СЕРИИ")
+                        .font(.app(12, weight: .bold))
+                        .tracking(0.6)
                         .foregroundStyle(Theme.textPrimary)
 
                     if let group = currentGroup {
                         Text("\(group.episodeCount)")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.app(10, weight: .semibold))
                             .foregroundStyle(Theme.textTertiary)
                     }
 
@@ -212,7 +229,7 @@ struct PlayerView: View {
                     episodeGrid(for: group)
                 } else {
                     Text("Серии пока не добавлены.")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.app(12, weight: .medium))
                         .foregroundStyle(Theme.textSecondary)
                 }
 
@@ -223,23 +240,24 @@ struct PlayerView: View {
                         HStack(spacing: 8) {
                             Image(systemName: "forward.fill")
                                 .font(.system(size: 11, weight: .bold))
-                            Text("Следующая серия")
-                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                            Text("СЛЕДУЮЩАЯ СЕРИЯ")
+                                .font(.app(10, weight: .bold))
+                                .tracking(0.5)
                             Spacer()
                             if let number = next.episodeNumber {
                                 Text("\(number)")
-                                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                                    .font(.app(11, weight: .bold))
                             }
                         }
                         .foregroundStyle(Theme.textPrimary)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 11)
                         .background(
-                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
                                 .fill(Theme.surface)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
                                 .stroke(Theme.stroke, lineWidth: 1)
                         )
                     }
@@ -248,8 +266,8 @@ struct PlayerView: View {
 
                 footer
             }
-            .padding(16)
-            .padding(.bottom, 20)
+            .padding(Theme.contentPadding)
+            .padding(.bottom, 16)
         }
         .background(Color.black)
     }
@@ -265,20 +283,25 @@ struct PlayerView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(group.dubbing)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(isSelected ? Theme.background : Theme.textPrimary)
+                                .font(.app(11, weight: .semibold))
+                                .foregroundStyle(isSelected ? Color.white : Theme.textPrimary)
                                 .lineLimit(1)
 
-                            Text(group.player)
-                                .font(.system(size: 9, weight: .medium))
-                                .foregroundStyle(isSelected ? Theme.background.opacity(0.65) : Theme.textTertiary)
+                            Text(group.player.uppercased())
+                                .font(.app(8, weight: .regular))
+                                .tracking(0.3)
+                                .foregroundStyle(isSelected ? Color.white.opacity(0.7) : Theme.textTertiary)
                                 .lineLimit(1)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
                         .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(isSelected ? Theme.accent : Theme.surface)
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(isSelected ? Theme.brand : Theme.surface)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .stroke(isSelected ? Color.clear : Theme.stroke, lineWidth: 1)
                         )
                     }
                     .buttonStyle(.plain)
@@ -304,8 +327,8 @@ struct PlayerView: View {
                 } label: {
                     ZStack(alignment: .topTrailing) {
                         Text(episodeNumberLabel(for: video))
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundStyle(isSelected ? Theme.background : Theme.textPrimary)
+                            .font(.app(12, weight: .semibold))
+                            .foregroundStyle(isSelected ? Color.white : Theme.textPrimary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                         if isWatched && !isSelected {
@@ -319,11 +342,11 @@ struct PlayerView: View {
                     }
                     .frame(height: 42)
                     .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(isSelected ? Theme.accent : Theme.surface)
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(isSelected ? Theme.brand : Theme.surface)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
                             .stroke(isSelected ? Color.clear : Theme.stroke, lineWidth: 1)
                     )
                 }
@@ -335,7 +358,7 @@ struct PlayerView: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Видео воспроизводится сторонним плеером. Если серия не загрузилась, попробуйте другую озвучку или откройте страницу аниме на сайте.")
-                .font(.system(size: 10, weight: .regular))
+                .font(.app(10, weight: .regular))
                 .foregroundStyle(Theme.textTertiary)
                 .lineSpacing(3)
 
@@ -345,7 +368,7 @@ struct PlayerView: View {
                         Image(systemName: "arrow.up.right.square")
                             .font(.system(size: 10, weight: .semibold))
                         Text("Открыть на yummyani.me")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.app(11, weight: .semibold))
                     }
                     .foregroundStyle(Theme.textSecondary)
                 }
@@ -436,7 +459,7 @@ private struct VideoStage: View {
                         .font(.system(size: 24, weight: .medium))
                         .foregroundStyle(Theme.textTertiary)
                     Text("Плеер не отвечает")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.app(12, weight: .medium))
                         .foregroundStyle(Theme.textSecondary)
                 }
             }

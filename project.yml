@@ -49,6 +49,11 @@ targets:
         LSApplicationCategoryType: public.app-category.entertainment
         ITSAppUsesNonExemptEncryption: false
         YANIApplicationToken: $(YANI_APP_TOKEN)
+        UIAppFonts:
+          - OpenSans-Regular.ttf
+          - OpenSans-SemiBold.ttf
+          - OpenSans-Bold.ttf
+          - OpenSans-ExtraBold.ttf
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true
           NSAllowsArbitraryLoadsForMedia: true
