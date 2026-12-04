@@ -80,6 +80,7 @@ final class CatalogViewModel: ObservableObject {
         guard !isLoading, !isLoadingMore, hasMore else { return }
 
         isLoadingMore = true
+        defer { isLoadingMore = false }
         let generation = reloadGeneration
 
         do {
@@ -96,10 +97,6 @@ final class CatalogViewModel: ObservableObject {
             if items.isEmpty {
                 errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
             }
-        }
-
-        if generation == reloadGeneration {
-            isLoadingMore = false
         }
     }
 
