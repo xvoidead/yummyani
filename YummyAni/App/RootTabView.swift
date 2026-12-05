@@ -4,14 +4,14 @@ struct RootTabView: View {
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var deepLinkRouter: DeepLinkRouter
-    @State private var selectedTab = 0
+    @EnvironmentObject private var navigation: AppNavigation
     @State private var showAccount = false
 
     var body: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: $navigation.selectedTab) {
             HomeView(
                 onAccountTap: { showAccount = true },
-                onSearchTap: { selectedTab = 1 }
+                onSearchTap: { navigation.openCatalogSearch() }
             )
             .tabItem {
                 Label("Главная", systemImage: "house.fill")
@@ -32,7 +32,7 @@ struct RootTabView: View {
 
             LibraryView(onAccountTap: { showAccount = true })
                 .tabItem {
-                    Label("Моё", systemImage: "heart.fill")
+                    Label("Моё", systemImage: "bookmark.fill")
                 }
                 .tag(3)
         }
@@ -50,22 +50,15 @@ struct RootTabView: View {
                         .tint(Theme.brand)
                         .scaleEffect(0.8)
 
-                    Text("ОТКРЫВАЕМ ССЫЛКУ…")
-                        .font(.app(9, weight: .bold))
-                        .tracking(0.5)
-                        .foregroundStyle(Theme.textSecondary)
+                    Text("Открываем ссылку…")
+                        .font(.app(12, weight: .semibold))
+                        .foregroundStyle(Theme.textPrimary)
                 }
-                .padding(.horizontal, 12)
-                .frame(height: 34)
-                .background(
-                    Capsule()
-                        .fill(Theme.surfaceRaised)
-                )
-                .overlay(
-                    Capsule()
-                        .stroke(Theme.stroke, lineWidth: 1)
-                )
-                .padding(.top, 6)
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .background(Capsule().fill(Theme.surfaceRaised))
+                .overlay(Capsule().stroke(Theme.strokeStrong, lineWidth: 1))
+                .padding(.top, 8)
                 .allowsHitTesting(false)
             }
         }

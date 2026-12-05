@@ -13,6 +13,8 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var pendingFavoriteChanges: [Int: Bool] = [:]
     /// Несинхронизированные изменения статусных списков («Смотрю», «В планах» и др.).
     @Published private(set) var pendingListChanges: [Int: PendingListAction] = [:]
+    /// Несинхронизированный прогресс серий (ключ — `videoID`).
+    @Published private(set) var pendingWatchUpdates: [Int: PendingWatchPayload] = [:]
     /// Был ли хотя бы один успешный обмен списками с аккаунтом.
     @Published private(set) var hasSyncedFavorites = false
 
@@ -23,6 +25,7 @@ final class LibraryStore: ObservableObject {
     private let watchedKey = "yummyani.watchedEpisodes.v1"
     private let pendingKey = "yummyani.favorites.pending.v1"
     private let pendingListKey = "yummyani.lists.pending.v1"
+    private let pendingWatchesKey = "yummyani.watches.pending.v1"
     private let syncedKey = "yummyani.favorites.synced.v1"
 
     init(defaults: UserDefaults = .standard) {
@@ -50,6 +53,16 @@ final class LibraryStore: ObservableObject {
             }
             pendingListChanges = pending
         }
+        if let data = defaults.data(forKey: pendingWatchesKey),
+           let decoded = try? JSONDecoder().decode([String: PendingWatchPayload].self, from: data) {
+            var pending: [Int: PendingWatchPayload] = [:]
+            for (key, value) in decoded {
+                if let id = Int(key) {
+                    pending[id] = value
+                }
+            }
+            pendingWatchUpdates = pending
+        }
         publishWidgetSnapshot(reloadTimelines: false)
     }
 
@@ -62,7 +75,10 @@ final class LibraryStore: ObservableObject {
     }
 
     var pendingSyncCount: Int {
-        Set(pendingFavoriteChanges.keys).union(pendingListChanges.keys).count
+        Set(pendingFavoriteChanges.keys)
+            .union(pendingListChanges.keys)
+            .union(pendingWatchUpdates.keys)
+            .count
     }
 
     func items(in list: AnimeListKind) -> [StoredAnime] {
@@ -322,6 +338,97 @@ final class LibraryStore: ObservableObject {
         saveWatchedEpisodes()
     }
 
+    /// Последние 8 локальных просмотров в формате `"video_id:end_time:date"` для `/video/last-watches`.
+    var localWatchQueryStrings: [String] {
+        continueWatching.prefix(8).map { entry in
+            let time = max(0, entry.position ?? 0)
+            let timestamp = Int(entry.updatedAt.timeIntervalSince1970)
+            return "\(entry.videoID):\(time):\(timestamp)"
+        }
+    }
+
+    @discardableResult
+    func queueWatchSync(videoID: Int, position: Double, duration: Double?) -> PendingWatchPayload? {
+        guard position.isFinite, position >= 0 else { return nil }
+        let seconds = max(0, Int(position.rounded()))
+        let total = duration.flatMap { value -> Int? in
+            guard value.isFinite, value > 0 else { return nil }
+            return Int(value.rounded())
+        }
+        let payload = PendingWatchPayload(
+            videoID: videoID,
+            time: seconds,
+            duration: total,
+            date: Int(Date().timeIntervalSince1970)
+        )
+        pendingWatchUpdates[videoID] = payload
+        savePendingWatches()
+        return payload
+    }
+
+    func markWatchSynced(videoID: Int, atDate date: Int) {
+        guard pendingWatchUpdates[videoID]?.date == date else { return }
+        pendingWatchUpdates.removeValue(forKey: videoID)
+        savePendingWatches()
+    }
+
+    func mergeRemoteWatches(_ entries: [RemoteWatchEntry]) {
+        guard !entries.isEmpty else { return }
+
+        var watchedChanged = false
+        var latestRemoteByAnime: [Int: HistoryEntry] = [:]
+
+        for remote in entries {
+            if let episode = remote.episodeNumber, episode > 0 {
+                var set = watchedEpisodes[remote.animeID] ?? []
+                if set.insert(episode).inserted {
+                    watchedEpisodes[remote.animeID] = set
+                    watchedChanged = true
+                }
+            }
+
+            if let candidate = remote.toHistoryEntry() {
+                if let existing = latestRemoteByAnime[candidate.animeID] {
+                    if candidate.updatedAt > existing.updatedAt {
+                        latestRemoteByAnime[candidate.animeID] = candidate
+                    }
+                } else {
+                    latestRemoteByAnime[candidate.animeID] = candidate
+                }
+            }
+        }
+
+        var mergedByAnime: [Int: HistoryEntry] = [:]
+        for local in history {
+            mergedByAnime[local.animeID] = local
+        }
+
+        for (animeID, remoteEntry) in latestRemoteByAnime {
+            if let localEntry = mergedByAnime[animeID] {
+                if remoteEntry.updatedAt > localEntry.updatedAt {
+                    var updated = remoteEntry
+                    if updated.duration == nil {
+                        updated.duration = localEntry.duration
+                    }
+                    mergedByAnime[animeID] = updated
+                }
+            } else {
+                mergedByAnime[animeID] = remoteEntry
+            }
+        }
+
+        history = Array(
+            mergedByAnime.values
+                .sorted(by: { $0.updatedAt > $1.updatedAt })
+                .prefix(40)
+        )
+
+        if watchedChanged {
+            saveWatchedEpisodes()
+        }
+        saveHistory(reloadWidgets: true)
+    }
+
     func clearFavorites() {
         for item in items where item.isFavorite {
             pendingFavoriteChanges[item.id] = false
@@ -434,6 +541,12 @@ final class LibraryStore: ObservableObject {
         defaults.set(data, forKey: pendingListKey)
     }
 
+    private func savePendingWatches() {
+        let encoded = Dictionary(uniqueKeysWithValues: pendingWatchUpdates.map { (String($0.key), $0.value) })
+        guard let data = try? JSONEncoder().encode(encoded) else { return }
+        defaults.set(data, forKey: pendingWatchesKey)
+    }
+
     func reloadWidgets() {
         #if canImport(WidgetKit)
         WidgetCenter.shared.reloadTimelines(ofKind: "ContinueWatchingWidget")
@@ -511,6 +624,13 @@ final class LibraryStore: ObservableObject {
 enum PendingListAction: Codable, Equatable {
     case set(AnimeListKind)
     case remove
+}
+
+struct PendingWatchPayload: Codable, Equatable {
+    let videoID: Int
+    let time: Int
+    let duration: Int?
+    let date: Int
 }
 
 struct StoredAnime: Codable, Identifiable, Hashable {

@@ -1,6 +1,11 @@
 import Foundation
 import Combine
 
+enum CatalogViewMode: String {
+    case grid
+    case list
+}
+
 @MainActor
 final class CatalogViewModel: ObservableObject {
     @Published var searchText = ""
@@ -11,6 +16,12 @@ final class CatalogViewModel: ObservableObject {
     @Published private(set) var isLoadingMore = false
     @Published private(set) var errorMessage: String?
     @Published private(set) var hasMore = true
+    @Published private(set) var recentSearches: [String] = []
+    @Published var viewMode: CatalogViewMode = .grid {
+        didSet {
+            UserDefaults.standard.set(viewMode.rawValue, forKey: viewModeKey)
+        }
+    }
 
     private let api = APIClient.shared
     private let pageSize = 24
@@ -18,6 +29,17 @@ final class CatalogViewModel: ObservableObject {
     private var didLoad = false
     private var searchTask: Task<Void, Never>?
     private var reloadGeneration = 0
+
+    private let recentSearchesKey = "yummyani.catalog.recentSearches.v1"
+    private let viewModeKey = "yummyani.catalog.viewMode.v1"
+
+    init() {
+        recentSearches = UserDefaults.standard.stringArray(forKey: recentSearchesKey) ?? []
+        if let raw = UserDefaults.standard.string(forKey: viewModeKey),
+           let savedMode = CatalogViewMode(rawValue: raw) {
+            viewMode = savedMode
+        }
+    }
 
     var isSearching: Bool {
         !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -33,6 +55,10 @@ final class CatalogViewModel: ObservableObject {
 
     func genres(in group: GenreGroup) -> [GenreFilter] {
         genreCatalog?.genres.filter { $0.groupID == group.id } ?? []
+    }
+
+    func genreTitle(for href: String) -> String {
+        genreCatalog?.genres.first(where: { $0.href == href })?.title ?? href
     }
 
     func loadIfNeeded() async {
@@ -58,12 +84,17 @@ final class CatalogViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
 
+        let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            recordSearch(trimmed)
+        }
+
         do {
             let page = try await api.anime(query: makeQuery(offset: 0))
             guard generation == reloadGeneration else { return }
             items = page
             offset = page.count
-            hasMore = page.count >= pageSize
+            hasMore = filters.sort != .random && page.count >= pageSize
         } catch is CancellationError {
             guard generation == reloadGeneration else { return }
         } catch {
@@ -123,19 +154,66 @@ final class CatalogViewModel: ObservableObject {
         }
     }
 
+    func applyPreset(_ preset: CatalogPreset) {
+        if filters.matches(preset) {
+            filters = CatalogFilters()
+        } else {
+            filters = preset.makeFilters()
+        }
+        applyFilters()
+    }
+
+    func rollRandom() {
+        filters.sort = .random
+        applyFilters()
+    }
+
+    func openWithGenre(_ href: String) {
+        filters = CatalogFilters()
+        filters.genres = [href]
+        searchText = ""
+        if didLoad {
+            applyFilters()
+        }
+    }
+
     func resetFilters() {
         filters = CatalogFilters()
         applyFilters()
+    }
+
+    func clearRecentSearches() {
+        recentSearches = []
+        UserDefaults.standard.removeObject(forKey: recentSearchesKey)
+    }
+
+    private func recordSearch(_ query: String) {
+        guard query.count >= 2 else { return }
+        var updated = recentSearches.filter { $0.caseInsensitiveCompare(query) != .orderedSame }
+        updated.insert(query, at: 0)
+        if updated.count > 6 {
+            updated = Array(updated.prefix(6))
+        }
+        recentSearches = updated
+        UserDefaults.standard.set(updated, forKey: recentSearchesKey)
     }
 
     private func makeQuery(offset: Int) -> AnimeQuery {
         var query = AnimeQuery()
         query.search = searchText
         query.genres = filters.genres.sorted()
+        query.excludeGenres = filters.excludeGenres.sorted()
         query.types = filters.types.map(\.rawValue).sorted()
         query.statuses = filters.status.map { [$0.rawValue] } ?? []
+        query.season = filters.season?.rawValue
+        query.minAge = filters.minAge?.rawValue
         query.fromYear = filters.fromYear
         query.toYear = filters.toYear
+        query.minRating = filters.minRating
+        query.epFrom = filters.epFrom
+        query.epTo = filters.epTo
+        query.maxRatingCounters = filters.maxRatingCounters
+        query.excludeListIDs = filters.excludeUserLists ? [0, 1, 2, 3, 5] : []
         query.sort = filters.sort
         query.sortForward = filters.sortForward
         query.limit = pageSize

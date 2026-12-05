@@ -408,24 +408,79 @@ final class AccountStore: ObservableObject {
 
 @MainActor
 extension AccountStore {
-    /// Сливает серверные и локальные списки, обновляя `LibraryStore`.
+    /// Сливает серверные и локальные списки + историю просмотров, обновляя `LibraryStore`.
     func synchronizeLibrary(with library: LibraryStore) async {
         guard hasSession, profile != nil else { return }
 
         let mergeLocal = !library.hasSyncedFavorites
-        guard let merged = await synchronizeLibrary(
+        if let merged = await synchronizeLibrary(
             local: library.items,
             pendingFavoriteChanges: library.pendingFavoriteChanges,
             pendingListChanges: library.pendingListChanges,
             mergeLocal: mergeLocal
-        ) else { return }
+        ) {
+            library.replaceLibrary(merged)
+            library.markLibrarySynced()
+        }
 
-        library.replaceLibrary(merged)
-        library.markLibrarySynced()
+        await synchronizeWatches(with: library)
+    }
+
+    func synchronizeWatches(with library: LibraryStore) async {
+        guard hasSession, profile != nil else { return }
+
+        for payload in library.pendingWatchUpdates.values {
+            do {
+                try await api.markVideoWatched(
+                    videoID: payload.videoID,
+                    time: payload.time,
+                    duration: payload.duration,
+                    date: payload.date
+                )
+                library.markWatchSynced(videoID: payload.videoID, atDate: payload.date)
+            } catch {
+                // Прогресс останется в очереди до следующей синхронизации.
+            }
+        }
+
+        do {
+            async let lastWatchesTask = api.lastWatches(localWatches: library.localWatchQueryStrings)
+            async let historyTask: [RemoteWatchEntry]? = try? await api.watchHistory(limit: 100, offset: 0)
+            let (lastWatches, fullHistory) = try await (lastWatchesTask, historyTask)
+            let combined = (fullHistory ?? []) + lastWatches
+            library.mergeRemoteWatches(combined)
+        } catch {
+            // Игнорируем ошибку подтягивания истории, чтобы не сбивать основной экран.
+        }
     }
 
     func synchronizeFavorites(with library: LibraryStore) async {
         await synchronizeLibrary(with: library)
+    }
+
+    /// Отправляет прогресс просмотра серии на сервер, сохраняя в очередь при ошибке.
+    func saveWatchProgress(videoID: Int, position: Double, duration: Double?, library: LibraryStore) async {
+        guard hasSession,
+              let payload = library.queueWatchSync(videoID: videoID, position: position, duration: duration) else {
+            return
+        }
+
+        do {
+            try await api.markVideoWatched(
+                videoID: payload.videoID,
+                time: payload.time,
+                duration: payload.duration,
+                date: payload.date
+            )
+            library.markWatchSynced(videoID: payload.videoID, atDate: payload.date)
+        } catch {
+            // Прогресс останется в pendingWatchUpdates и отправится позже.
+        }
+    }
+
+    func deleteWatch(videoID: Int) async {
+        guard hasSession else { return }
+        try? await api.deleteVideoWatch(videoID: videoID)
     }
 
     /// Отправляет одно изменение «Любимого» и снимает отметку о несинхронизированной правке.

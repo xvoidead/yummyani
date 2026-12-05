@@ -35,7 +35,7 @@ struct AccountSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("АККАУНТ")
+            .navigationTitle("Аккаунт")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -43,11 +43,10 @@ struct AccountSheet: View {
                         dismiss()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(Theme.textSecondary)
-                            .frame(width: 30, height: 30)
-                            .background(Theme.surfaceRaised)
-                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(Theme.surfaceRaised))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Закрыть")
@@ -414,21 +413,21 @@ struct AccountSheet: View {
         if account.syncError != nil {
             return "exclamationmark.triangle.fill"
         }
-        return library.favoritesDirty ? "arrow.triangle.2.circlepath" : "checkmark.seal.fill"
+        return library.pendingSyncCount > 0 ? "arrow.triangle.2.circlepath" : "checkmark.seal.fill"
     }
 
     private var syncTint: Color {
         if account.syncError != nil {
             return Theme.gold
         }
-        return library.favoritesDirty ? Theme.brand : Theme.success
+        return library.pendingSyncCount > 0 ? Theme.brand : Theme.success
     }
 
     private var syncTitle: String {
         if account.syncError != nil {
             return "НЕ УДАЛОСЬ СИНХРОНИЗИРОВАТЬ"
         }
-        if library.favoritesDirty {
+        if library.pendingSyncCount > 0 {
             let count = library.pendingSyncCount
             return "ЖДЁТ СИНХРОНИЗАЦИИ · \(count)"
         }
@@ -439,7 +438,7 @@ struct AccountSheet: View {
         if let error = account.syncError {
             return error
         }
-        if library.favoritesDirty {
+        if library.pendingSyncCount > 0 {
             return "Есть локальные изменения. Нажмите «Обновить», чтобы отправить их в профиль на сайте."
         }
         return "Ваши списки и любимое совпадают с профилем на сайте."
@@ -459,10 +458,10 @@ struct AccountSheet: View {
                     }
                 }
             }
-            .frame(width: 74, height: 74)
-            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .frame(width: 72, height: 72)
+            .clipShape(Circle())
             .overlay(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                Circle()
                     .stroke(Theme.brand, lineWidth: 2)
             )
 
@@ -474,42 +473,31 @@ struct AccountSheet: View {
 
                 HStack(spacing: 6) {
                     if let role = profile.roleText {
-                        Text(role.uppercased())
-                            .font(.app(8, weight: .bold))
-                            .tracking(0.5)
+                        Text(role)
+                            .font(.app(10, weight: .bold))
                             .foregroundStyle(Color.white)
-                            .padding(.horizontal, 6)
+                            .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(
-                                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                    .fill(Theme.brand)
-                            )
+                            .background(Capsule().fill(Theme.brand))
                     }
 
                     Text("ID \(profile.id)")
-                        .font(.app(9, weight: .semibold))
+                        .font(.app(11, weight: .semibold))
                         .foregroundStyle(Theme.textTertiary)
                 }
 
                 if let registered = profile.registeredText {
-                    Text("НА САЙТЕ С \(registered.uppercased())")
-                        .font(.app(8, weight: .semibold))
-                        .tracking(0.4)
+                    Text("На сайте с \(registered)")
+                        .font(.app(11, weight: .regular))
                         .foregroundStyle(Theme.textTertiary)
                 }
             }
 
             Spacer(minLength: 0)
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.backgroundElevated)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Theme.brand)
-                .frame(height: 2)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+        .surfaceCard(cornerRadius: 14)
     }
 
     private var statsRow: some View {

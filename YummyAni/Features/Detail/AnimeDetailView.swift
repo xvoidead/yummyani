@@ -3,8 +3,10 @@ import SwiftUI
 import UIKit
 
 struct AnimeDetailView: View {
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var account: AccountStore
+    @EnvironmentObject private var navigation: AppNavigation
     @StateObject private var viewModel: AnimeDetailViewModel
     @State private var descriptionExpanded = false
     @State private var playbackRequest: PlaybackRequest?
@@ -41,6 +43,7 @@ struct AnimeDetailView: View {
                 }
 
                 descriptionSection
+                externalRatingsSection
                 factsSection
                 genresSection
                 episodesSection
@@ -136,25 +139,24 @@ struct AnimeDetailView: View {
 
             HStack(alignment: .bottom, spacing: 16) {
                 RemoteImage(url: anime.poster?.largeURL)
-                    .frame(width: 112, height: 168)
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .frame(width: 114, height: 170)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous)
+                            .stroke(Color.white.opacity(0.16), lineWidth: 1)
                     )
-                    .shadow(color: .black.opacity(0.4), radius: 18, y: 8)
+                    .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
 
                 VStack(alignment: .leading, spacing: 7) {
                     if let status = anime.statusText, let alias = anime.animeStatus?.alias {
-                        Text(alias == "ongoing" ? "ОНГОИНГ" : status.uppercased())
-                            .font(.app(8, weight: .bold))
-                            .tracking(0.9)
-                            .foregroundStyle(alias == "ongoing" ? Color.white : Theme.textSecondary)
-                            .padding(.horizontal, 7)
+                        Text(alias == "ongoing" ? "Онгоинг" : status)
+                            .font(.app(10.5, weight: .bold))
+                            .foregroundStyle(alias == "ongoing" ? Color.white : Theme.textPrimary)
+                            .padding(.horizontal, 9)
                             .padding(.vertical, 4)
                             .background(
-                                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                    .fill(alias == "ongoing" ? Theme.brand : Color.white.opacity(0.1))
+                                Capsule()
+                                    .fill(alias == "ongoing" ? Theme.brand : Color.white.opacity(0.14))
                             )
                     }
 
@@ -228,21 +230,17 @@ struct AnimeDetailView: View {
                             .tint(Theme.onAccent)
                     } else {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 12, weight: .bold))
-                        Text(watchButtonTitle.uppercased())
-                            .font(.app(12, weight: .bold))
-                            .tracking(0.6)
+                            .font(.system(size: 13, weight: .bold))
+                        Text(watchButtonTitle)
+                            .font(.app(14, weight: .bold))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.68)
+                            .minimumScaleFactor(0.72)
                     }
                 }
                 .foregroundStyle(Theme.onAccent)
                 .frame(maxWidth: .infinity)
                 .frame(height: 48)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Theme.accentGradient)
-                )
+                .background(Capsule().fill(Theme.accentGradient))
                 .accentGlow(radius: 16, intensity: 0.34)
                 .opacity(viewModel.videos.isEmpty && !viewModel.isLoadingVideos ? 0.55 : 1)
             }
@@ -254,12 +252,9 @@ struct AnimeDetailView: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(isFavorite ? Theme.brand : Theme.textPrimary)
                     .frame(width: 48, height: 48)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(Theme.surface)
-                    )
+                    .background(Circle().fill(Theme.surface))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        Circle()
                             .stroke(isFavorite ? Theme.brand.opacity(0.65) : Theme.stroke, lineWidth: 1)
                     )
             }
@@ -271,14 +266,8 @@ struct AnimeDetailView: View {
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Theme.textPrimary)
                         .frame(width: 48, height: 48)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Theme.surface)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .stroke(Theme.stroke, lineWidth: 1)
-                        )
+                        .background(Circle().fill(Theme.surface))
+                        .overlay(Circle().stroke(Theme.stroke, lineWidth: 1))
                 }
             }
         }
@@ -291,18 +280,17 @@ struct AnimeDetailView: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: currentList?.icon ?? "plus.square.on.square")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(currentList != nil ? Theme.brand : Theme.textSecondary)
                     .frame(width: 24)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(currentList?.title.uppercased() ?? "ДОБАВИТЬ В СПИСОК")
-                        .font(.app(11, weight: .bold))
-                        .tracking(0.5)
+                    Text(currentList?.title ?? "Добавить в список")
+                        .font(.app(13, weight: .bold))
                         .foregroundStyle(Theme.textPrimary)
 
                     Text(currentList != nil ? "Список просмотра · нажмите, чтобы изменить" : "Смотрю, В планах, Просмотрено и другие")
-                        .font(.app(9, weight: .regular))
+                        .font(.app(10.5, weight: .regular))
                         .foregroundStyle(Theme.textTertiary)
                         .lineLimit(1)
                 }
@@ -310,17 +298,17 @@ struct AnimeDetailView: View {
                 Spacer(minLength: 8)
 
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(currentList != nil ? Theme.brand : Theme.textTertiary)
             }
-            .padding(.horizontal, 12)
-            .frame(height: 44)
+            .padding(.horizontal, 14)
+            .frame(height: 48)
             .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(currentList != nil ? Theme.brand.opacity(0.08) : Theme.surface)
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                    .fill(currentList != nil ? Theme.brand.opacity(0.10) : Theme.surface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
                     .stroke(currentList != nil ? Theme.brand.opacity(0.55) : Theme.stroke, lineWidth: 1)
             )
         }
@@ -475,6 +463,49 @@ struct AnimeDetailView: View {
         }
     }
 
+    // MARK: - External Ratings
+
+    private var externalRatings: [(title: String, value: String)] {
+        guard let r = anime.rating else { return [] }
+        var result: [(String, String)] = []
+        if let val = Formatters.rating(r.shikimoriRating) { result.append(("Shikimori", val)) }
+        if let val = Formatters.rating(r.myanimelistRating) { result.append(("MAL", val)) }
+        if let val = Formatters.rating(r.kpRating) { result.append(("Кинопоиск", val)) }
+        if let val = Formatters.rating(r.anidubRating) { result.append(("AniDub", val)) }
+        if let val = Formatters.rating(r.worldartRating) { result.append(("WorldArt", val)) }
+        return result
+    }
+
+    @ViewBuilder
+    private var externalRatingsSection: some View {
+        let items = externalRatings
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionTitle("Оценки на площадках")
+                    .padding(.horizontal, Theme.contentPadding)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(items, id: \.title) { item in
+                            HStack(spacing: 6) {
+                                Text(item.title)
+                                    .font(.app(11.5, weight: .medium))
+                                    .foregroundStyle(Theme.textSecondary)
+                                Text(item.value)
+                                    .font(.app(12.5, weight: .bold))
+                                    .foregroundStyle(Theme.gold)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .surfaceCard(cornerRadius: 10)
+                        }
+                    }
+                    .padding(.horizontal, Theme.contentPadding)
+                }
+            }
+        }
+    }
+
     // MARK: - Facts
 
     private var facts: [DetailFact] {
@@ -571,24 +602,47 @@ struct AnimeDetailView: View {
 
                 FlowLayout(spacing: 8, lineSpacing: 8) {
                     ForEach(genres) { genre in
-                        Text(genre.title)
-                            .font(.app(11, weight: .semibold))
-                            .foregroundStyle(Theme.textSecondary)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 6)
-                            .background(
-                                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                    .fill(Theme.surface)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                    .stroke(Theme.stroke, lineWidth: 1)
-                            )
+                        let param = genreQueryHref(for: genre)
+                        Button {
+                            guard let param else { return }
+                            navigation.openCatalog(genreHref: param)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(genre.title)
+                                    .font(.app(12, weight: .semibold))
+                                if param != nil {
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                        .foregroundStyle(Theme.textTertiary)
+                                }
+                            }
+                            .foregroundStyle(Theme.textPrimary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(Theme.surface))
+                            .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(param == nil)
                     }
                 }
             }
             .padding(.horizontal, Theme.contentPadding)
         }
+    }
+
+    private func genreQueryHref(for genre: Genre) -> String? {
+        if let alias = genre.alias?.trimmed, !alias.isEmpty {
+            return alias
+        }
+        if let last = genre.url?.split(separator: "/").last.map(String.init), !last.isEmpty {
+            return last
+        }
+        if let id = genre.genreID {
+            return String(id)
+        }
+        return nil
     }
 
     // MARK: - Episodes
@@ -597,19 +651,17 @@ struct AnimeDetailView: View {
     private var episodesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 8) {
-                Rectangle()
-                    .fill(Theme.brand)
-                    .frame(width: 3, height: 18)
-
-                Text("СЕРИИ")
-                    .font(.app(13, weight: .bold))
-                    .tracking(0.6)
+                Text("Серии")
+                    .font(.app(18, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
 
                 if let count = viewModel.episodesCount, count > 0 {
                     Text("\(count)")
-                        .font(.app(10, weight: .semibold))
-                        .foregroundStyle(Theme.textTertiary)
+                        .font(.app(11.5, weight: .bold))
+                        .foregroundStyle(Theme.brand)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Theme.brand.opacity(0.14)))
                 }
 
                 Spacer()
@@ -617,7 +669,7 @@ struct AnimeDetailView: View {
                 if !viewModel.videos.isEmpty {
                     let variants = viewModel.groups.count
                     Text("\(variants) \(Formatters.plural(variants, one: "вариант", few: "варианта", many: "вариантов"))")
-                        .font(.app(9, weight: .regular))
+                        .font(.app(11.5, weight: .medium))
                         .foregroundStyle(Theme.textTertiary)
                 }
             }
@@ -671,24 +723,23 @@ struct AnimeDetailView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(group.dubbing)
-                                .font(.app(11, weight: .semibold))
+                                .font(.app(12.5, weight: .semibold))
                                 .foregroundStyle(isSelected ? Color.white : Theme.textPrimary)
                                 .lineLimit(1)
 
-                            Text(group.player.uppercased())
-                                .font(.app(8, weight: .regular))
-                                .tracking(0.3)
-                                .foregroundStyle(isSelected ? Color.white.opacity(0.7) : Theme.textTertiary)
+                            Text(group.player)
+                                .font(.app(10, weight: .medium))
+                                .foregroundStyle(isSelected ? Color.white.opacity(0.75) : Theme.textTertiary)
                                 .lineLimit(1)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
                         .background(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(isSelected ? Theme.brand : Theme.surface)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .stroke(isSelected ? Color.clear : Theme.stroke, lineWidth: 1)
                         )
                     }
@@ -731,13 +782,13 @@ struct AnimeDetailView: View {
                                 .padding(4)
                         }
                     }
-                    .frame(height: 42)
+                    .frame(height: 44)
                     .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(isLastWatched ? Theme.brand.opacity(0.12) : Theme.surface)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(isLastWatched ? Theme.brand.opacity(0.14) : Theme.surface)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .stroke(isLastWatched ? Theme.brand.opacity(0.7) : Theme.stroke, lineWidth: 1)
                     )
                 }
@@ -766,14 +817,22 @@ struct AnimeDetailView: View {
                 SectionHeader(title: "Похожее", subtitle: "Вам может понравиться")
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 8) {
+                    LazyHStack(alignment: .top, spacing: 10) {
                         ForEach(viewModel.recommendations.prefix(12)) { item in
                             NavigationLink {
                                 AnimeDetailView(anime: item)
                             } label: {
-                                AnimePosterCard(anime: item, width: 122)
+                                AnimePosterCard(
+                                    anime: item,
+                                    width: 126,
+                                    listKind: library.listKind(for: item.id),
+                                    isFavorite: library.isFavorite(item.id)
+                                )
                             }
                             .buttonStyle(.plain)
+                            .contextMenu {
+                                AnimeLibraryContextMenu(anime: item)
+                            }
                         }
                     }
                     .padding(.horizontal, Theme.contentPadding)
@@ -791,9 +850,8 @@ struct AnimeDetailView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.up.right.square")
                         .font(.system(size: 12, weight: .semibold))
-                    Text("ОТКРЫТЬ СТРАНИЦУ НА YUMMYANI.ME")
-                        .font(.app(9, weight: .bold))
-                        .tracking(0.5)
+                    Text("Открыть страницу на yummyani.me")
+                        .font(.app(11.5, weight: .semibold))
                 }
                 .foregroundStyle(Theme.textTertiary)
                 .frame(maxWidth: .infinity)
@@ -803,16 +861,9 @@ struct AnimeDetailView: View {
     }
 
     private func sectionTitle(_ title: String) -> some View {
-        HStack(spacing: 7) {
-            Rectangle()
-                .fill(Theme.brand)
-                .frame(width: 3, height: 17)
-            Text(title.uppercased())
-                .font(.app(13, weight: .bold))
-                .tracking(0.6)
-                .foregroundStyle(Theme.textPrimary)
-            Spacer(minLength: 0)
-        }
+        Text(title)
+            .font(.app(17, weight: .bold))
+            .foregroundStyle(Theme.textPrimary)
     }
 }
 

@@ -9,9 +9,15 @@ struct AnimeQuery {
     var excludeGenres: [String] = []
     var statuses: [String] = []
     var types: [String] = []
+    var season: Int?
+    var minAge: Int?
     var fromYear: Int?
     var toYear: Int?
     var minRating: Double?
+    var maxRatingCounters: Int?
+    var epFrom: Int?
+    var epTo: Int?
+    var excludeListIDs: [Int] = []
     var sort: AnimeSort = .rating
     var sortForward = false
     var limit = 24
@@ -35,6 +41,12 @@ struct AnimeQuery {
         if !types.isEmpty {
             items.append(URLQueryItem(name: "types", value: types.joined(separator: ",")))
         }
+        if let season {
+            items.append(URLQueryItem(name: "season", value: String(season)))
+        }
+        if let minAge {
+            items.append(URLQueryItem(name: "min_age", value: String(minAge)))
+        }
         if let fromYear {
             items.append(URLQueryItem(name: "from_year", value: String(fromYear)))
         }
@@ -43,6 +55,18 @@ struct AnimeQuery {
         }
         if let minRating {
             items.append(URLQueryItem(name: "min_rating", value: String(minRating)))
+        }
+        if let maxRatingCounters {
+            items.append(URLQueryItem(name: "max_rating_counters", value: String(maxRatingCounters)))
+        }
+        if let epFrom {
+            items.append(URLQueryItem(name: "ep_from", value: String(epFrom)))
+        }
+        if let epTo {
+            items.append(URLQueryItem(name: "ep_to", value: String(epTo)))
+        }
+        if !excludeListIDs.isEmpty {
+            items.append(URLQueryItem(name: "exclude_list", value: excludeListIDs.map(String.init).joined(separator: ",")))
         }
 
         items.append(URLQueryItem(name: "sort", value: sort.rawValue))
@@ -55,22 +79,26 @@ struct AnimeQuery {
 
 enum AnimeSort: String, CaseIterable, Identifiable, Hashable {
     case rating
+    case top
     case ratingCounters = "rating_counters"
     case views
     case year
     case id
     case title
+    case random
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .rating: return "По рейтингу"
+        case .top: return "Топ сайта"
         case .ratingCounters: return "По числу оценок"
         case .views: return "По популярности"
         case .year: return "По году"
         case .id: return "По дате добавления"
         case .title: return "По названию"
+        case .random: return "Случайно"
         }
     }
 

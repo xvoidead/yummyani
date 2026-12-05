@@ -7,6 +7,7 @@ import AVFoundation
 struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var account: AccountStore
 
     let anime: Anime
     let videos: [Video]
@@ -15,12 +16,21 @@ struct PlayerView: View {
     @State private var countdown: Int?
     @State private var countdownTask: Task<Void, Never>?
     @State private var lastProgressSave = Date.distantPast
+    @State private var lastServerWatchSync = Date.distantPast
     @State private var lastPosition: Double = 0
     @State private var lastDuration: Double?
     @State private var lastPositionVideoID: Int?
     @State private var currentPosition: Double = 0
     @State private var seekRequest: PlayerSeekRequest?
     @State private var seekCounter = 0
+    @State private var pauseRequest: PlayerPauseRequest?
+    @State private var pauseCounter = 0
+    @State private var handoffResume: (videoID: Int, seconds: Double)?
+    @State private var dismissedEndingPrompt = false
+    @State private var sleepMode: PlayerSleepMode = .off
+    @State private var sleepRemainingSeconds: Int?
+    @State private var sleepTask: Task<Void, Never>?
+    @State private var sleepTriggeredNotice = false
 
     private let groups: [VideoGroup]
 
@@ -87,6 +97,8 @@ struct PlayerView: View {
         .onDisappear {
             countdownTask?.cancel()
             countdownTask = nil
+            sleepTask?.cancel()
+            sleepTask = nil
             flushProgress()
             library.reloadWidgets()
             deactivateAudio()
@@ -95,10 +107,13 @@ struct PlayerView: View {
             cancelAutoNext()
             currentPosition = 0
             seekRequest = nil
+            dismissedEndingPrompt = false
+            sleepTriggeredNotice = false
             lastPosition = 0
             lastDuration = nil
             lastPositionVideoID = nil
             lastProgressSave = .distantPast
+            lastServerWatchSync = .distantPast
             recordWatch()
         }
     }
@@ -106,7 +121,7 @@ struct PlayerView: View {
     // MARK: - Top bar
 
     private var topBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Button {
                 dismiss()
             } label: {
@@ -134,9 +149,48 @@ struct PlayerView: View {
                     .lineLimit(1)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 4)
+
+            if !alternativeEpisodeVideos.isEmpty {
+                Button {
+                    switchToAlternativePlayer()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("Плеер")
+                            .font(.app(10, weight: .bold))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(Theme.textPrimary)
+                    .padding(.horizontal, 9)
+                    .frame(height: 36)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Color.white.opacity(0.12))
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Переключить на другой плеер")
+            }
+
+            sleepTimerMenu
 
             Menu {
+                if !alternativeEpisodeVideos.isEmpty {
+                    Menu {
+                        ForEach(alternativeEpisodeVideos) { alt in
+                            Button {
+                                switchToPlayer(alt)
+                            } label: {
+                                Text("\(alt.playerName) · \(alt.dubbingName)")
+                            }
+                        }
+                    } label: {
+                        Label("Выбрать другой плеер", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
+
                 if let siteURL = anime.siteURL {
                     Link(destination: siteURL) {
                         Label("Открыть на сайте", systemImage: "safari")
@@ -171,6 +225,66 @@ struct PlayerView: View {
         }
     }
 
+    private var sleepTimerMenu: some View {
+        Menu {
+            if sleepMode != .off {
+                Button(role: .destructive) {
+                    setSleepMode(.off)
+                } label: {
+                    Label("Выключить таймер сна", systemImage: "moon.slash")
+                }
+                Divider()
+            }
+
+            Button {
+                setSleepMode(.afterEpisode)
+            } label: {
+                if sleepMode == .afterEpisode {
+                    Label("После этой серии", systemImage: "checkmark")
+                } else {
+                    Label("После этой серии", systemImage: "stop.circle")
+                }
+            }
+
+            ForEach([15, 30, 45, 60], id: \.self) { minutes in
+                Button {
+                    setSleepMode(.until(Date().addingTimeInterval(TimeInterval(minutes * 60))))
+                } label: {
+                    Label("Через \(minutes) мин", systemImage: "timer")
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: sleepMode == .off ? "moon" : "moon.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                if let label = sleepBadgeLabel {
+                    Text(label)
+                        .font(.app(9.5, weight: .bold))
+                        .lineLimit(1)
+                }
+            }
+            .foregroundStyle(sleepMode == .off ? Theme.textPrimary : Theme.brand)
+            .padding(.horizontal, sleepBadgeLabel == nil ? 0 : 8)
+            .frame(minWidth: 36, minHeight: 36)
+            .background(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(sleepMode == .off ? Color.white.opacity(0.12) : Theme.brand.opacity(0.18))
+            )
+        }
+        .accessibilityLabel("Режим сна")
+    }
+
+    private var sleepBadgeLabel: String? {
+        switch sleepMode {
+        case .off:
+            return nil
+        case .afterEpisode:
+            return "1 с."
+        case .until:
+            return sleepRemainingSeconds.flatMap(Formatters.playbackTime)
+        }
+    }
+
     // MARK: - Video
 
     private var stage: some View {
@@ -182,6 +296,7 @@ struct PlayerView: View {
                     video: video,
                     resumePosition: resumePosition(for: video),
                     seekRequest: seekRequest,
+                    pauseRequest: pauseRequest,
                     onProgress: { position, duration, force in
                         handleProgress(
                             video: video,
@@ -213,6 +328,26 @@ struct PlayerView: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
 
+            if canSkipEnding {
+                skipEndingButton
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+
+            if canPromptNextAtEnding {
+                endingNextOverlay
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+
+            if sleepTriggeredNotice {
+                sleepNoticeBanner
+                    .padding(10)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
             if let countdown {
                 autoNextOverlay(countdown: countdown)
                     .padding(10)
@@ -224,6 +359,9 @@ struct PlayerView: View {
         .clipped()
         .animation(.easeInOut(duration: 0.2), value: countdown)
         .animation(.easeInOut(duration: 0.2), value: canSkipOpening)
+        .animation(.easeInOut(duration: 0.2), value: canSkipEnding)
+        .animation(.easeInOut(duration: 0.2), value: canPromptNextAtEnding)
+        .animation(.easeInOut(duration: 0.2), value: sleepTriggeredNotice)
     }
 
     // MARK: - Opening skip
@@ -294,6 +432,178 @@ struct PlayerView: View {
 
         // Сразу прячем кнопку; если плеер не примет перемотку, прогресс
         // вернёт её обратно, и попытку можно повторить.
+        currentPosition = target
+        lastPosition = target
+        lastPositionVideoID = video.videoID
+
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    // MARK: - Ending skip & sleep banner
+
+    private var endingSkipRange: ClosedRange<Double>? {
+        guard let video = selectedVideo,
+              let segment = video.skips?.ending,
+              let start = segment.time,
+              let length = segment.length,
+              start > 30,
+              length > 5 else {
+            return nil
+        }
+
+        if let opening = openingSkipRange, Double(start) < opening.upperBound {
+            return nil
+        }
+
+        let lower = Double(start)
+        let upper = lower + Double(length)
+        return lower...upper
+    }
+
+    private var hasPostCreditsScene: Bool {
+        guard let range = endingSkipRange,
+              let total = lastDuration ?? selectedVideo?.duration.map(Double.init),
+              total > 0 else {
+            return false
+        }
+        return (total - range.upperBound) > 15
+    }
+
+    private var canSkipEnding: Bool {
+        guard hasPostCreditsScene,
+              let range = endingSkipRange else {
+            return false
+        }
+        return currentPosition >= range.lowerBound
+            && currentPosition < range.upperBound - 1
+    }
+
+    private var canPromptNextAtEnding: Bool {
+        guard !hasPostCreditsScene,
+              nextVideo != nil,
+              countdown == nil,
+              sleepMode != .afterEpisode,
+              !dismissedEndingPrompt,
+              let range = endingSkipRange else {
+            return false
+        }
+        return currentPosition >= range.lowerBound
+            && currentPosition < range.upperBound
+    }
+
+    private var skipEndingButton: some View {
+        Button {
+            skipEnding()
+        } label: {
+            HStack(spacing: 6) {
+                Text("ПРОПУСТИТЬ ЭНДИНГ")
+                    .font(.app(9, weight: .bold))
+                    .tracking(0.4)
+
+                Image(systemName: "forward.end.fill")
+                    .font(.system(size: 9, weight: .bold))
+            }
+            .foregroundStyle(Theme.onAccent)
+            .padding(.horizontal, 11)
+            .frame(height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(Theme.accent)
+            )
+            .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Пропустить эндинг")
+    }
+
+    private var endingNextOverlay: some View {
+        HStack(spacing: 6) {
+            Button {
+                playNextEpisode()
+            } label: {
+                HStack(spacing: 6) {
+                    Text(nextVideo.flatMap(\.episodeNumber).map { "СЛЕДУЮЩАЯ СЕРИЯ · \($0)" } ?? "СЛЕДУЮЩАЯ СЕРИЯ")
+                        .font(.app(9.5, weight: .bold))
+                        .tracking(0.4)
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 9, weight: .bold))
+                }
+                .foregroundStyle(Theme.onAccent)
+                .padding(.horizontal, 11)
+                .frame(height: 30)
+                .background(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(Theme.accent)
+                )
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                dismissedEndingPrompt = true
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 28, height: 30)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Color.black.opacity(0.78))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .stroke(Theme.stroke, lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Скрыть кнопку следующей серии")
+        }
+        .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+    }
+
+    private var sleepNoticeBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "moon.fill")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Theme.brand)
+
+            Text("Режим сна: воспроизведение остановлено")
+                .font(.app(10, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+
+            Spacer(minLength: 4)
+
+            Button {
+                sleepTriggeredNotice = false
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.black.opacity(0.88))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .stroke(Theme.brand.opacity(0.65), lineWidth: 1)
+        )
+        .frame(maxWidth: 360)
+    }
+
+    private func skipEnding() {
+        guard let video = selectedVideo,
+              let range = endingSkipRange else {
+            return
+        }
+
+        let target = range.upperBound
+        seekCounter += 1
+        seekRequest = PlayerSeekRequest(id: seekCounter, position: target)
+
         currentPosition = target
         lastPosition = target
         lastPositionVideoID = video.videoID
@@ -573,8 +883,11 @@ struct PlayerView: View {
         }
     }
 
-    private func selectVideo(_ videoID: Int) {
+    private func selectVideo(_ videoID: Int, preservingHandoff: Bool = false) {
         guard videoID != selectedVideoID else { return }
+        if !preservingHandoff {
+            handoffResume = nil
+        }
         cancelAutoNext()
         currentPosition = 0
         seekRequest = nil
@@ -609,7 +922,77 @@ struct PlayerView: View {
         )
     }
 
+    private var alternativeEpisodeVideos: [Video] {
+        guard let current = selectedVideo else { return [] }
+        let episode = current.episodeNumber
+        let sameEpisode = videos.filter { candidate in
+            candidate.videoID != current.videoID &&
+            (episode == nil || candidate.episodeNumber == episode)
+        }
+        let sameDub = sameEpisode.filter { $0.dubbingName == current.dubbingName }
+        let otherDub = sameEpisode.filter { $0.dubbingName != current.dubbingName }
+        return sameDub + otherDub
+    }
+
+    private func switchToAlternativePlayer() {
+        guard let next = alternativeEpisodeVideos.first else { return }
+        switchToPlayer(next)
+    }
+
+    private func switchToPlayer(_ target: Video) {
+        if currentPosition > 5 {
+            handoffResume = (videoID: target.videoID, seconds: currentPosition)
+        } else if let current = selectedVideo {
+            let existing = resumePosition(for: current)
+            if existing > 5 {
+                handoffResume = (videoID: target.videoID, seconds: existing)
+            }
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        selectVideo(target.videoID, preservingHandoff: true)
+    }
+
+    private func setSleepMode(_ mode: PlayerSleepMode) {
+        sleepTask?.cancel()
+        sleepTask = nil
+        sleepTriggeredNotice = false
+        sleepMode = mode
+
+        switch mode {
+        case .off, .afterEpisode:
+            sleepRemainingSeconds = nil
+        case .until(let targetDate):
+            sleepRemainingSeconds = max(1, Int(ceil(targetDate.timeIntervalSinceNow)))
+            sleepTask = Task { @MainActor in
+                while !Task.isCancelled {
+                    let remaining = Int(ceil(targetDate.timeIntervalSinceNow))
+                    if remaining <= 0 {
+                        triggerSleepPause()
+                        return
+                    }
+                    sleepRemainingSeconds = remaining
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                }
+            }
+        }
+    }
+
+    private func triggerSleepPause() {
+        sleepTask?.cancel()
+        sleepTask = nil
+        sleepRemainingSeconds = nil
+        sleepMode = .off
+        cancelAutoNext()
+        pauseCounter += 1
+        pauseRequest = PlayerPauseRequest(id: pauseCounter)
+        flushProgress()
+        sleepTriggeredNotice = true
+    }
+
     private func resumePosition(for video: Video) -> Double {
+        if let handoff = handoffResume, handoff.videoID == video.videoID {
+            return handoff.seconds
+        }
         guard let entry = library.lastEpisode(for: anime.id),
               entry.videoID == video.videoID,
               let seconds = entry.resumeSeconds else {
@@ -630,18 +1013,31 @@ struct PlayerView: View {
         lastPositionVideoID = video.videoID
 
         let now = Date()
-        guard force || now.timeIntervalSince(lastProgressSave) >= 4 else { return }
-        lastProgressSave = now
+        if force || now.timeIntervalSince(lastProgressSave) >= 4 {
+            lastProgressSave = now
+            library.updateProgress(
+                animeID: anime.id,
+                title: anime.title,
+                animeURL: anime.animeURL,
+                posterURL: anime.poster?.cardURL,
+                video: video,
+                position: position,
+                duration: duration
+            )
+        }
 
-        library.updateProgress(
-            animeID: anime.id,
-            title: anime.title,
-            animeURL: anime.animeURL,
-            posterURL: anime.poster?.cardURL,
-            video: video,
-            position: position,
-            duration: duration
-        )
+        if account.hasSession, (force || now.timeIntervalSince(lastServerWatchSync) >= 15) {
+            lastServerWatchSync = now
+            let syncDuration = duration ?? lastDuration
+            Task {
+                await account.saveWatchProgress(
+                    videoID: video.videoID,
+                    position: position,
+                    duration: syncDuration,
+                    library: library
+                )
+            }
+        }
     }
 
     /// Досохраняет позицию при закрытии плеера, в том числе для встроенных
@@ -661,21 +1057,54 @@ struct PlayerView: View {
             position: lastPosition,
             duration: lastDuration
         )
+        if account.hasSession {
+            let syncPos = lastPosition
+            let syncDuration = lastDuration
+            Task {
+                await account.saveWatchProgress(
+                    videoID: video.videoID,
+                    position: syncPos,
+                    duration: syncDuration,
+                    library: library
+                )
+            }
+        }
     }
 
     private func handlePlaybackEnded(video: Video) {
         guard video.videoID == selectedVideoID else { return }
-        if let duration = video.duration, duration > 0 {
+        let finalDuration = lastDuration ?? video.duration.map(Double.init)
+        if let finalDuration, finalDuration > 0 {
             library.updateProgress(
                 animeID: anime.id,
                 title: anime.title,
                 animeURL: anime.animeURL,
                 posterURL: anime.poster?.cardURL,
                 video: video,
-                position: Double(duration),
-                duration: Double(duration)
+                position: finalDuration,
+                duration: finalDuration
             )
+            if account.hasSession {
+                Task {
+                    await account.saveWatchProgress(
+                        videoID: video.videoID,
+                        position: finalDuration,
+                        duration: finalDuration,
+                        library: library
+                    )
+                }
+            }
         }
+
+        if sleepMode == .afterEpisode {
+            sleepMode = .off
+            sleepRemainingSeconds = nil
+            pauseCounter += 1
+            pauseRequest = PlayerPauseRequest(id: pauseCounter)
+            sleepTriggeredNotice = true
+            return
+        }
+
         startAutoNext()
     }
 
@@ -740,10 +1169,21 @@ struct PlayerSeekRequest: Equatable {
     let position: Double
 }
 
+struct PlayerPauseRequest: Equatable {
+    let id: Int
+}
+
+enum PlayerSleepMode: Equatable {
+    case off
+    case afterEpisode
+    case until(Date)
+}
+
 private struct VideoStage: View {
     let video: Video
     let resumePosition: Double
     let seekRequest: PlayerSeekRequest?
+    let pauseRequest: PlayerPauseRequest?
     let onProgress: (Double, Double?, Bool) -> Void
     let onEnded: () -> Void
 
@@ -755,6 +1195,7 @@ private struct VideoStage: View {
                         url: url,
                         resumePosition: resumePosition,
                         seekRequest: seekRequest,
+                        pauseRequest: pauseRequest,
                         onProgress: onProgress,
                         onEnded: onEnded
                     )
@@ -763,6 +1204,7 @@ private struct VideoStage: View {
                         iframeURL: url,
                         resumePosition: resumePosition,
                         seekRequest: seekRequest,
+                        pauseRequest: pauseRequest,
                         onProgress: onProgress,
                         onEnded: onEnded
                     )
@@ -786,6 +1228,7 @@ private struct DirectVideoStage: View {
     let url: URL
     let resumePosition: Double
     let seekRequest: PlayerSeekRequest?
+    let pauseRequest: PlayerPauseRequest?
     let onProgress: (Double, Double?, Bool) -> Void
     let onEnded: () -> Void
 
@@ -798,12 +1241,14 @@ private struct DirectVideoStage: View {
         url: URL,
         resumePosition: Double,
         seekRequest: PlayerSeekRequest?,
+        pauseRequest: PlayerPauseRequest?,
         onProgress: @escaping (Double, Double?, Bool) -> Void,
         onEnded: @escaping () -> Void
     ) {
         self.url = url
         self.resumePosition = resumePosition
         self.seekRequest = seekRequest
+        self.pauseRequest = pauseRequest
         self.onProgress = onProgress
         self.onEnded = onEnded
         _player = State(initialValue: AVPlayer(url: url))
@@ -822,6 +1267,11 @@ private struct DirectVideoStage: View {
             .onChange(of: seekRequest) { _, request in
                 guard let request else { return }
                 seek(to: request.position)
+            }
+            .onChange(of: pauseRequest) { _, request in
+                guard request != nil else { return }
+                reportProgress(force: true)
+                player.pause()
             }
     }
 

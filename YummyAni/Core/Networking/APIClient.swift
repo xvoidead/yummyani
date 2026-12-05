@@ -217,6 +217,53 @@ struct APIClient {
         )
     }
 
+    // MARK: - Video Watches
+
+    func lastWatches(localWatches: [String] = []) async throws -> [RemoteWatchEntry] {
+        let queryItems = localWatches.map { URLQueryItem(name: "watches", value: $0) }
+        return try await request(
+            path: "/video/last-watches",
+            queryItems: queryItems,
+            requiresAuth: true
+        )
+    }
+
+    func watchHistory(limit: Int = 100, offset: Int = 0) async throws -> [RemoteWatchEntry] {
+        try await request(
+            path: "/video/watch-history",
+            queryItems: [
+                URLQueryItem(name: "limit", value: String(limit)),
+                URLQueryItem(name: "offset", value: String(offset))
+            ],
+            requiresAuth: true
+        )
+    }
+
+    func markVideoWatched(videoID: Int, time: Int, duration: Int?, date: Int) async throws {
+        let safeTime = max(0, time)
+        var body: [String: Any] = [
+            "time": safeTime,
+            "date": date
+        ]
+        if let duration, duration > 0 {
+            body["duration"] = max(duration, safeTime)
+        }
+        try await requestVoid(
+            path: "/video/\(videoID)",
+            method: "PUT",
+            jsonBody: body,
+            requiresAuth: true
+        )
+    }
+
+    func deleteVideoWatch(videoID: Int) async throws {
+        try await requestVoid(
+            path: "/video/\(videoID)",
+            method: "DELETE",
+            requiresAuth: true
+        )
+    }
+
     // MARK: - Transport
 
     private func get<T: Decodable>(path: String, queryItems: [URLQueryItem] = []) async throws -> T {

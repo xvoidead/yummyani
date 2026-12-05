@@ -7,6 +7,7 @@ struct YummyAniApp: App {
     @StateObject private var library = LibraryStore()
     @StateObject private var account = AccountStore()
     @StateObject private var deepLinkRouter = DeepLinkRouter()
+    @StateObject private var navigation = AppNavigation()
 
     init() {
         Self.configureURLCache()
@@ -19,6 +20,7 @@ struct YummyAniApp: App {
                 .environmentObject(library)
                 .environmentObject(account)
                 .environmentObject(deepLinkRouter)
+                .environmentObject(navigation)
                 .preferredColorScheme(.dark)
                 .tint(Theme.brand)
                 .onOpenURL { url in
@@ -63,12 +65,12 @@ struct YummyAniApp: App {
         itemAppearance.normal.iconColor = UIColor(Theme.textTertiary)
         itemAppearance.normal.titleTextAttributes = [
             .foregroundColor: UIColor(Theme.textTertiary),
-            .font: UIFont.app(9, weight: .semibold)
+            .font: UIFont.app(10, weight: .semibold)
         ]
         itemAppearance.selected.iconColor = UIColor(Theme.brand)
         itemAppearance.selected.titleTextAttributes = [
             .foregroundColor: UIColor(Theme.brand),
-            .font: UIFont.app(9, weight: .bold)
+            .font: UIFont.app(10, weight: .bold)
         ]
 
         tabAppearance.stackedLayoutAppearance = itemAppearance

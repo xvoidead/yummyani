@@ -9,15 +9,14 @@ struct ScheduleView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     dateStrip
-
                     content
                 }
-                .padding(.top, 4)
+                .padding(.top, 8)
                 .padding(.bottom, 28)
             }
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("РАСПИСАНИЕ")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Расписание")
+            .navigationBarTitleDisplayMode(.large)
             .refreshable {
                 await viewModel.refresh()
             }
@@ -29,7 +28,7 @@ struct ScheduleView: View {
 
     private var dateStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 ForEach(viewModel.dates, id: \.self) { date in
                     dateChip(date)
                 }
@@ -43,38 +42,40 @@ struct ScheduleView: View {
         let count = viewModel.count(for: date)
 
         return Button {
-            viewModel.selectedDate = Calendar.current.startOfDay(for: date)
+            withAnimation(.easeInOut(duration: 0.16)) {
+                viewModel.selectedDate = Calendar.current.startOfDay(for: date)
+            }
         } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: 3) {
                 Text(Formatters.shortWeekday(date).uppercased())
-                    .font(.app(8, weight: .bold))
-                    .tracking(0.4)
-                    .foregroundStyle(isSelected ? Color.white.opacity(0.78) : Theme.textTertiary)
+                    .font(.app(9.5, weight: .bold))
+                    .foregroundStyle(isSelected ? Color.white.opacity(0.85) : Theme.textTertiary)
 
                 Text(Formatters.dayNumber(date))
                     .font(.app(20, weight: .bold))
                     .foregroundStyle(isSelected ? Color.white : Theme.textPrimary)
 
-                HStack(spacing: 2) {
+                HStack(spacing: 3) {
                     if count > 0 {
                         Circle()
-                            .fill(isSelected ? Color.white.opacity(0.7) : Theme.gold)
-                            .frame(width: 3, height: 3)
+                            .fill(isSelected ? Color.white : Theme.gold)
+                            .frame(width: 4, height: 4)
                     }
-                    Text(Formatters.monthShort(date).uppercased())
-                        .font(.app(8, weight: .semibold))
-                        .foregroundStyle(isSelected ? Color.white.opacity(0.7) : Theme.textTertiary)
+                    Text(Formatters.monthShort(date))
+                        .font(.app(9.5, weight: .semibold))
+                        .foregroundStyle(isSelected ? Color.white.opacity(0.85) : Theme.textTertiary)
                 }
             }
-            .frame(width: 52, height: 66)
+            .frame(width: 56, height: 74)
             .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(isSelected ? Theme.brand : Theme.surface)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(isSelected ? Theme.accentGradient : LinearGradient(colors: [Theme.surface, Theme.surface], startPoint: .top, endPoint: .bottom))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(isSelected ? Color.clear : Theme.stroke, lineWidth: 1)
             )
+            .shadow(color: isSelected ? Theme.brand.opacity(0.28) : Color.clear, radius: 10, y: 4)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(Formatters.weekday(date)), \(Formatters.dayMonth(date))")
@@ -92,20 +93,18 @@ struct ScheduleView: View {
             .padding(.top, 24)
         } else {
             HStack(alignment: .center, spacing: 8) {
-                Rectangle()
-                    .fill(Theme.brand)
-                    .frame(width: 3, height: 18)
-
-                Text(viewModel.selectedDayTitle.uppercased())
-                    .font(.app(13, weight: .bold))
-                    .tracking(0.6)
+                Text(viewModel.selectedDayTitle)
+                    .font(.app(18, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
 
                 let count = viewModel.itemsForSelectedDate.count
                 if count > 0 {
-                    Text("\(count) \(Formatters.plural(count, one: "серия", few: "серии", many: "серий"))")
-                        .font(.app(10, weight: .regular))
-                        .foregroundStyle(Theme.textTertiary)
+                    Text(Formatters.episodes(count))
+                        .font(.app(11, weight: .semibold))
+                        .foregroundStyle(Theme.brand)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Theme.brand.opacity(0.14)))
                 }
 
                 Spacer()
@@ -121,7 +120,7 @@ struct ScheduleView: View {
                 )
                 .padding(.top, 10)
             } else {
-                LazyVStack(spacing: 8) {
+                LazyVStack(spacing: 10) {
                     ForEach(items) { item in
                         NavigationLink {
                             AnimeDetailLoaderView(animeID: item.animeID, title: item.title)
@@ -137,28 +136,28 @@ struct ScheduleView: View {
     }
 
     private var scheduleSkeleton: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             ForEach(0..<6, id: \.self) { _ in
-                HStack(spacing: 10) {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                HStack(spacing: 12) {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Theme.surface)
-                        .frame(width: 56, height: 80)
+                        .frame(width: 60, height: 86)
 
                     VStack(alignment: .leading, spacing: 8) {
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
                             .fill(Theme.surface)
-                            .frame(height: 13)
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .frame(height: 14)
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
                             .fill(Theme.surface)
-                            .frame(width: 120, height: 10)
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .frame(width: 120, height: 11)
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
                             .fill(Theme.surface)
-                            .frame(width: 190, height: 9)
+                            .frame(width: 190, height: 10)
                     }
 
                     Spacer()
                 }
-                .padding(9)
+                .padding(10)
                 .surfaceCard()
             }
         }
@@ -171,33 +170,31 @@ private struct ScheduleRow: View {
     let item: ScheduleItem
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             RemoteImage(url: item.poster?.thumbnailURL)
-                .frame(width: 56, height: 80)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .frame(width: 60, height: 86)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .stroke(Theme.stroke, lineWidth: 1)
                 )
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.title.uppercased())
-                    .font(.app(11, weight: .bold))
-                    .tracking(0.2)
+                Text(item.title)
+                    .font(.app(13.5, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
 
                 if let episode = item.upcomingEpisodeText {
-                    Text(episode.uppercased())
-                        .font(.app(9, weight: .bold))
-                        .tracking(0.3)
+                    Text(episode)
+                        .font(.app(11.5, weight: .semibold))
                         .foregroundStyle(Theme.brand)
                 }
 
                 if let description = item.description?.cleanedHTML.nilIfEmpty {
                     Text(description)
-                        .font(.app(10, weight: .regular))
+                        .font(.app(11.5, weight: .regular))
                         .foregroundStyle(Theme.textTertiary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
@@ -206,26 +203,24 @@ private struct ScheduleRow: View {
 
             Spacer(minLength: 4)
 
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: 6) {
                 if let time = item.airTimeText {
                     Text(time)
-                        .font(.app(11, weight: .bold))
+                        .font(.app(12, weight: .bold))
                         .foregroundStyle(Theme.textPrimary)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 4)
-                        .background(
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(Theme.surfaceRaised)
-                        )
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(Theme.surfaceRaised))
+                        .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
                 }
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Theme.textTertiary)
-                    .padding(.top, 4)
+                    .padding(.top, 2)
             }
         }
-        .padding(9)
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .surfaceCard()
     }

@@ -1,40 +1,42 @@
 import SwiftUI
 import UIKit
 
-/// OLED-палитра: чистый чёрный фон, почти чёрные панели и фирменный
-/// красный yummyani.me (#FF6666) в роли главного акцента.
+/// Современная OLED-палитра: глубокий чёрный фон, мягкие тёмные панели,
+/// деликатные полупрозрачные контуры и фирменный красный yummyani.me (#FF6666).
 enum Theme {
     static let background = Color(hex: 0x000000)
-    static let backgroundElevated = Color(hex: 0x060606)
-    static let surface = Color(hex: 0x0B0B0B)
-    static let surfaceRaised = Color(hex: 0x121212)
+    static let backgroundElevated = Color(hex: 0x09090B)
+    static let surface = Color(hex: 0x111114)
+    static let surfaceRaised = Color(hex: 0x18181C)
+    static let surfaceElevated = Color(hex: 0x202026)
 
-    static let textPrimary = Color(hex: 0xF5F5F5)
-    static let textSecondary = Color(hex: 0xAFAFAF)
-    static let textTertiary = Color(hex: 0x747474)
+    static let textPrimary = Color(hex: 0xF5F5F7)
+    static let textSecondary = Color(hex: 0xA1A1AA)
+    static let textTertiary = Color(hex: 0x71717A)
 
-    /// Фирменный красный сайта: кнопки, активные элементы, линии.
+    /// Фирменный красный сайта: главные кнопки, активные вкладки и акценты.
     static let brand = Color(hex: 0xFF6666)
     static let accent = Color(hex: 0xFF6666)
-    static let accentSecondary = Color(hex: 0xFF4D4D)
+    static let accentSecondary = Color(hex: 0xE64949)
 
     static let onAccent = Color(hex: 0xFFFFFF)
-    static let gold = Color(hex: 0xF2B800)
-    static let goldSecondary = Color(hex: 0xFF8F00)
+    static let gold = Color(hex: 0xF5B90A)
+    static let goldSecondary = Color(hex: 0xFF9500)
     static let danger = Color(hex: 0xFF5A5A)
-    static let success = Color(hex: 0x3CCE7B)
+    static let success = Color(hex: 0x34D37B)
 
-    static let stroke = Color(hex: 0x1F1F1F)
-    static let strokeStrong = Color(hex: 0x303030)
+    static let stroke = Color.white.opacity(0.08)
+    static let strokeStrong = Color.white.opacity(0.16)
 
-    static let cornerRadius: CGFloat = 8
-    static let posterRadius: CGFloat = 6
-    static let contentPadding: CGFloat = 12
+    static let cornerRadius: CGFloat = 12
+    static let cardRadius: CGFloat = 12
+    static let posterRadius: CGFloat = 10
+    static let contentPadding: CGFloat = 16
 
     static let accentGradient = LinearGradient(
-        colors: [Color(hex: 0xFF7373), Color(hex: 0xE04444)],
-        startPoint: .top,
-        endPoint: .bottom
+        colors: [Color(hex: 0xFF7575), Color(hex: 0xE64545)],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
     )
 
     static let ratingGradient = LinearGradient(
@@ -52,8 +54,8 @@ enum Theme {
     static let heroFade = LinearGradient(
         stops: [
             .init(color: .clear, location: 0.0),
-            .init(color: background.opacity(0.12), location: 0.40),
-            .init(color: background.opacity(0.82), location: 0.76),
+            .init(color: background.opacity(0.15), location: 0.40),
+            .init(color: background.opacity(0.84), location: 0.78),
             .init(color: background, location: 1.0)
         ],
         startPoint: .top,
@@ -130,7 +132,7 @@ extension View {
         background(Theme.background.ignoresSafeArea())
     }
 
-    func surfaceCard(cornerRadius: CGFloat = Theme.cornerRadius) -> some View {
+    func surfaceCard(cornerRadius: CGFloat = Theme.cardRadius) -> some View {
         background(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .fill(Theme.surface)
@@ -148,7 +150,7 @@ extension View {
     }
 
     /// Мягкое красное свечение для главных действий на OLED-чёрном.
-    func accentGlow(radius: CGFloat = 16, intensity: Double = 0.32) -> some View {
-        shadow(color: Theme.brand.opacity(intensity), radius: radius, y: 4)
+    func accentGlow(radius: CGFloat = 16, intensity: Double = 0.30) -> some View {
+        shadow(color: Theme.brand.opacity(intensity), radius: radius, y: 5)
     }
 }

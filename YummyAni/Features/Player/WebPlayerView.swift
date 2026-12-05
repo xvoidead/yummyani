@@ -13,6 +13,7 @@ struct WebPlayerView: UIViewRepresentable {
     let iframeURL: URL
     let resumePosition: Double
     let seekRequest: PlayerSeekRequest?
+    let pauseRequest: PlayerPauseRequest?
     let onProgress: (Double, Double?, Bool) -> Void
     let onEnded: () -> Void
 
@@ -69,6 +70,11 @@ struct WebPlayerView: UIViewRepresentable {
             context.coordinator.lastSeekID = seekRequest.id
             context.coordinator.seek(to: seekRequest.position, in: webView)
         }
+
+        if let pauseRequest, pauseRequest.id != context.coordinator.lastPauseID {
+            context.coordinator.lastPauseID = pauseRequest.id
+            context.coordinator.pause(in: webView)
+        }
     }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
@@ -82,6 +88,7 @@ struct WebPlayerView: UIViewRepresentable {
 
         var loadedURL: URL?
         var lastSeekID: Int?
+        var lastPauseID: Int?
         var onProgress: (Double, Double?, Bool) -> Void
         var onEnded: () -> Void
 
@@ -100,6 +107,7 @@ struct WebPlayerView: UIViewRepresentable {
         func load(_ url: URL, in webView: WKWebView) {
             loadedURL = url
             lastSeekID = nil
+            lastPauseID = nil
 
             let escaped = Self.escapeHTML(url.absoluteString)
             let html = """
@@ -172,6 +180,11 @@ struct WebPlayerView: UIViewRepresentable {
             guard position.isFinite, position >= 0 else { return }
             let formatted = String(format: "%.2f", position)
             let script = "window.postMessage({ __yummyAniCommand: 'seek', position: \(formatted) }, '*');"
+            webView.evaluateJavaScript(script, completionHandler: nil)
+        }
+
+        func pause(in webView: WKWebView) {
+            let script = "window.postMessage({ __yummyAniCommand: 'pause' }, '*');"
             webView.evaluateJavaScript(script, completionHandler: nil)
         }
 
@@ -313,10 +326,34 @@ struct WebPlayerView: UIViewRepresentable {
                 }
             }
 
+            function pauseMedia() {
+                var list = document.querySelectorAll('video, audio');
+                for (var i = 0; i < list.length; i++) {
+                    try {
+                        list[i].pause();
+                        report(list[i], true);
+                    } catch (e) {}
+                }
+                var frames = document.querySelectorAll('iframe');
+                for (var j = 0; j < frames.length; j++) {
+                    try {
+                        if (frames[j].contentWindow) {
+                            frames[j].contentWindow.postMessage({
+                                __yummyAniCommand: 'pause'
+                            }, '*');
+                        }
+                    } catch (e) {}
+                }
+            }
+
             window.addEventListener('message', function(e) {
                 var data = e.data;
-                if (!data || data.__yummyAniCommand !== 'seek') { return; }
-                seekMedia(Number(data.position));
+                if (!data) { return; }
+                if (data.__yummyAniCommand === 'seek') {
+                    seekMedia(Number(data.position));
+                } else if (data.__yummyAniCommand === 'pause') {
+                    pauseMedia();
+                }
             });
 
             document.addEventListener('loadedmetadata', function(e) {

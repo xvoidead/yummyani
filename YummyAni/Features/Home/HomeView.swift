@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var navigation: AppNavigation
     @StateObject private var viewModel = HomeViewModel()
 
     let onAccountTap: () -> Void
@@ -11,7 +12,7 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 22) {
+                LazyVStack(alignment: .leading, spacing: 26) {
                     if viewModel.isLoading && viewModel.trending.isEmpty {
                         HomeSkeleton()
                     } else if let message = viewModel.errorMessage, viewModel.trending.isEmpty {
@@ -20,26 +21,22 @@ struct HomeView: View {
                         }
                         .padding(.top, 40)
                     } else {
-                        if let featured = viewModel.featured {
-                            NavigationLink {
-                                AnimeDetailView(anime: featured)
-                            } label: {
-                                FeaturedCard(anime: featured)
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.horizontal, Theme.contentPadding)
-                            .padding(.top, 10)
+                        if !heroItems.isEmpty {
+                            heroCarousel
                         }
 
                         if !library.continueWatching.isEmpty {
-                            VStack(alignment: .leading, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 12) {
                                 SectionHeader(
-                                    title: "Продолжить",
-                                    subtitle: "Вы остановились здесь"
-                                )
+                                    title: "Продолжить просмотр",
+                                    subtitle: "Вы остановились здесь",
+                                    actionTitle: "Все"
+                                ) {
+                                    navigation.selectedTab = 3
+                                }
 
                                 ScrollView(.horizontal, showsIndicators: false) {
-                                    LazyHStack(spacing: 8) {
+                                    LazyHStack(spacing: 10) {
                                         ForEach(library.continueWatching) { entry in
                                             NavigationLink {
                                                 AnimeDetailLoaderView(
@@ -60,7 +57,9 @@ struct HomeView: View {
                         if !viewModel.trending.isEmpty {
                             AnimeHorizontalRow(
                                 title: "В тренде",
-                                subtitle: "Лучшие оценки",
+                                subtitle: "Лучшие оценки пользователей",
+                                actionTitle: "Каталог",
+                                action: { navigation.selectedTab = 1 },
                                 anime: viewModel.trending
                             )
                         }
@@ -68,7 +67,9 @@ struct HomeView: View {
                         if !viewModel.ongoing.isEmpty {
                             AnimeHorizontalRow(
                                 title: "Онгоинги",
-                                subtitle: "Сейчас выходят",
+                                subtitle: "Выходят прямо сейчас",
+                                actionTitle: "График",
+                                action: { navigation.selectedTab = 2 },
                                 anime: viewModel.ongoing
                             )
                         }
@@ -76,7 +77,7 @@ struct HomeView: View {
                         if !viewModel.fresh.isEmpty {
                             AnimeHorizontalRow(
                                 title: "Новинки \(Calendar.current.component(.year, from: Date()))",
-                                subtitle: "Свежее на сайте",
+                                subtitle: "Свежие релизы",
                                 anime: viewModel.fresh
                             )
                         }
@@ -84,7 +85,7 @@ struct HomeView: View {
 
                     HomeFooter()
                 }
-                .padding(.bottom, 20)
+                .padding(.bottom, 28)
             }
             .background(Theme.background.ignoresSafeArea())
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -102,26 +103,73 @@ struct HomeView: View {
             }
         }
     }
+
+    private var heroItems: [Anime] {
+        let top = Array(viewModel.trending.prefix(5))
+        if !top.isEmpty { return top }
+        if let featured = viewModel.featured { return [featured] }
+        return []
+    }
+
+    private var heroCarousel: some View {
+        TabView {
+            ForEach(heroItems) { item in
+                NavigationLink {
+                    AnimeDetailView(anime: item)
+                } label: {
+                    FeaturedCard(
+                        anime: item,
+                        listKind: library.listKind(for: item.id)
+                    )
+                    .padding(.horizontal, Theme.contentPadding)
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    AnimeLibraryContextMenu(anime: item)
+                }
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: heroItems.count > 1 ? .automatic : .never))
+        .frame(height: 418)
+        .padding(.top, 10)
+    }
 }
 
 private struct AnimeHorizontalRow: View {
+    @EnvironmentObject private var library: LibraryStore
+
     let title: String
     let subtitle: String?
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
     let anime: [Anime]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: title, subtitle: subtitle)
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(
+                title: title,
+                subtitle: subtitle,
+                actionTitle: actionTitle,
+                action: action
+            )
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 8) {
+                LazyHStack(alignment: .top, spacing: 10) {
                     ForEach(anime) { item in
                         NavigationLink {
                             AnimeDetailView(anime: item)
                         } label: {
-                            AnimePosterCard(anime: item, width: 122)
+                            AnimePosterCard(
+                                anime: item,
+                                width: 128,
+                                listKind: library.listKind(for: item.id),
+                                isFavorite: library.isFavorite(item.id)
+                            )
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            AnimeLibraryContextMenu(anime: item)
+                        }
                     }
                 }
                 .padding(.horizontal, Theme.contentPadding)
@@ -132,25 +180,25 @@ private struct AnimeHorizontalRow: View {
 
 private struct HomeSkeleton: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+        VStack(alignment: .leading, spacing: 26) {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Theme.surface)
-                .frame(height: 372)
+                .frame(height: 396)
                 .padding(.horizontal, Theme.contentPadding)
                 .padding(.top, 10)
 
             ForEach(0..<2, id: \.self) { _ in
-                VStack(alignment: .leading, spacing: 10) {
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                VStack(alignment: .leading, spacing: 12) {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(Theme.surface)
-                        .frame(width: 150, height: 19)
+                        .frame(width: 150, height: 20)
                         .padding(.horizontal, Theme.contentPadding)
 
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 10) {
                             ForEach(0..<4, id: \.self) { _ in
                                 PosterSkeleton()
-                                    .frame(width: 122)
+                                    .frame(width: 128)
                             }
                         }
                         .padding(.horizontal, Theme.contentPadding)
@@ -164,13 +212,12 @@ private struct HomeSkeleton: View {
 private struct HomeFooter: View {
     var body: some View {
         VStack(spacing: 4) {
-            Text("ДАННЫЕ И ВИДЕО ПРЕДОСТАВЛЕНЫ YUMMYANI.ME")
-                .font(.app(9, weight: .semibold))
-                .tracking(0.5)
+            Text("Данные и видео предоставлены yummyani.me")
+                .font(.app(11, weight: .medium))
                 .foregroundStyle(Theme.textTertiary)
             Text("Неофициальный клиент для личного использования")
-                .font(.app(9, weight: .regular))
-                .foregroundStyle(Theme.textTertiary.opacity(0.8))
+                .font(.app(10, weight: .regular))
+                .foregroundStyle(Theme.textTertiary.opacity(0.75))
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 8)

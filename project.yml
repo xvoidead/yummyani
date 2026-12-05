@@ -42,7 +42,7 @@ targets:
     info:
       path: YummyAni/Resources/Info.plist
       properties:
-        CFBundleDisplayName: Yummy Anime
+        CFBundleDisplayName: YummyAnime
         CFBundleName: YummyAni
         CFBundleIconName: AppIcon
         CFBundleDevelopmentRegion: ru
@@ -99,7 +99,7 @@ targets:
     info:
       path: YummyAniWidget/Info.plist
       properties:
-        CFBundleDisplayName: YummyAni Виджеты
+        CFBundleDisplayName: YummyAnime Виджеты
         CFBundleDevelopmentRegion: ru
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

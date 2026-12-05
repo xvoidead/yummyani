@@ -2,7 +2,6 @@ import SwiftUI
 
 // MARK: - Headers
 
-/// Компактный заголовок внутри контента: красная черта, капс, серый подзаголовок.
 struct SectionHeader: View {
     let title: String
     var subtitle: String? = nil
@@ -11,19 +10,14 @@ struct SectionHeader: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            Rectangle()
-                .fill(Theme.brand)
-                .frame(width: 3, height: subtitle == nil ? 18 : 32)
-                .shadow(color: Theme.brand.opacity(0.55), radius: 7)
-
             VStack(alignment: .leading, spacing: 2) {
-                Text(title.uppercased())
-                    .font(.app(15, weight: .bold))
-                    .tracking(0.7)
+                Text(title)
+                    .font(.app(18, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
+
                 if let subtitle {
                     Text(subtitle)
-                        .font(.app(11, weight: .regular))
+                        .font(.app(12, weight: .regular))
                         .foregroundStyle(Theme.textTertiary)
                 }
             }
@@ -31,14 +25,17 @@ struct SectionHeader: View {
             Spacer(minLength: 8)
 
             if let actionTitle, let action {
-                Button {
-                    action()
-                } label: {
-                    Text(actionTitle.uppercased())
-                        .font(.app(10, weight: .bold))
-                        .tracking(0.6)
-                        .foregroundStyle(Theme.textPrimary)
-                        .underline()
+                Button(action: action) {
+                    HStack(spacing: 4) {
+                        Text(actionTitle)
+                            .font(.app(12, weight: .semibold))
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(Theme.brand)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Theme.brand.opacity(0.12)))
                 }
                 .buttonStyle(.plain)
             }
@@ -47,54 +44,37 @@ struct SectionHeader: View {
     }
 }
 
-/// Полноширинная полоса-заголовок, как блоки на сайте: тёмная панель и красная линия.
 struct SiteSectionBar: View {
     let title: String
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
 
     var body: some View {
-        ZStack {
-            Text(title.uppercased())
-                .font(.app(13, weight: .bold))
-                .tracking(1.0)
+        HStack(spacing: 8) {
+            Capsule()
+                .fill(Theme.brand)
+                .frame(width: 4, height: 16)
+
+            Text(title)
+                .font(.app(15, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.78)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, action == nil ? 12 : 88)
+
+            Spacer(minLength: 8)
 
             if let actionTitle, let action {
-                HStack {
-                    Spacer(minLength: 0)
-                    Button {
-                        action()
-                    } label: {
-                        Text(actionTitle.uppercased())
-                            .font(.app(9, weight: .bold))
-                            .tracking(0.4)
-                            .foregroundStyle(Theme.textPrimary)
-                            .underline()
-                            .lineLimit(1)
-                    }
-                    .buttonStyle(.plain)
+                Button(action: action) {
+                    Text(actionTitle)
+                        .font(.app(12, weight: .semibold))
+                        .foregroundStyle(Theme.brand)
                 }
-                .padding(.horizontal, 12)
+                .buttonStyle(.plain)
             }
-        }
-        .frame(height: 38)
-        .frame(maxWidth: .infinity)
-        .background(Theme.surface)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Theme.brand)
-                .frame(height: 2)
-                .shadow(color: Theme.brand.opacity(0.45), radius: 6)
         }
     }
 }
 
-// MARK: - Badges
+// MARK: - Badges & Chips
 
 struct RatingBadge: View {
     let value: String
@@ -103,16 +83,16 @@ struct RatingBadge: View {
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: "star.fill")
-                .font(.system(size: compact ? 8 : 10, weight: .bold))
-                .foregroundStyle(Color(hex: 0x2A1C00))
+                .font(.system(size: compact ? 8.5 : 10, weight: .bold))
+                .foregroundStyle(Color(hex: 0x261700))
             Text(value)
-                .font(.app(compact ? 11 : 12, weight: .bold))
-                .foregroundStyle(Color(hex: 0x1C1400))
+                .font(.app(compact ? 10.5 : 12, weight: .bold))
+                .foregroundStyle(Color(hex: 0x1A1100))
         }
         .padding(.horizontal, compact ? 6 : 8)
         .padding(.vertical, compact ? 3 : 4)
         .background(
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
+            Capsule()
                 .fill(Theme.ratingGradient)
         )
     }
@@ -124,60 +104,72 @@ struct MetaChip: View {
     var tint: Color = Theme.textSecondary
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
             }
-            Text(text.uppercased())
-                .font(.app(10, weight: .semibold))
-                .tracking(0.3)
+            Text(text)
+                .font(.app(11, weight: .semibold))
                 .lineLimit(1)
         }
         .foregroundStyle(tint)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
         .background(
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
+            Capsule()
                 .fill(Theme.surfaceRaised)
+        )
+        .overlay(
+            Capsule()
+                .stroke(Theme.stroke, lineWidth: 1)
         )
     }
 }
 
 struct FilterChip: View {
     let title: String
+    var icon: String? = nil
     let isSelected: Bool
+    var tone: Color = Theme.brand
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(title.uppercased())
-                .font(.app(10, weight: .bold))
-                .tracking(0.4)
-                .foregroundStyle(isSelected ? Color.white : Theme.textSecondary)
-                .lineLimit(1)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(isSelected ? Theme.brand : Theme.surfaceRaised)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .stroke(isSelected ? Color.clear : Theme.stroke, lineWidth: 1)
-                )
+            HStack(spacing: 5) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: 10.5, weight: .semibold))
+                }
+                Text(title)
+                    .font(.app(12, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isSelected ? Color.white : Theme.textSecondary)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8)
+            .background(
+                Capsule()
+                    .fill(isSelected ? tone : Theme.surfaceRaised)
+            )
+            .overlay(
+                Capsule()
+                    .stroke(isSelected ? Color.clear : Theme.stroke, lineWidth: 1)
+            )
         }
         .buttonStyle(.plain)
-        .shadow(color: isSelected ? Theme.brand.opacity(0.34) : Color.clear, radius: 10, y: 3)
+        .shadow(color: isSelected ? tone.opacity(0.28) : Color.clear, radius: 8, y: 3)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
-// MARK: - Posters
+// MARK: - Posters & Cards
 
 struct PosterArtwork: View {
     let anime: Anime
     var showRating = true
+    var listKind: AnimeListKind? = nil
+    var isFavorite = false
 
     var body: some View {
         Color.clear
@@ -189,6 +181,27 @@ struct PosterArtwork: View {
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous)
                     .stroke(Theme.stroke, lineWidth: 1)
+            }
+            .overlay(alignment: .topLeading) {
+                if let listKind {
+                    Image(systemName: listKind.icon)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(Color.black.opacity(0.75)))
+                        .overlay(Circle().stroke(Theme.brand.opacity(0.65), lineWidth: 1))
+                        .padding(6)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if isFavorite {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(Theme.brand)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(Color.black.opacity(0.75)))
+                        .padding(6)
+                }
             }
             .overlay(alignment: .bottomLeading) {
                 if showRating, let rating = anime.ratingText {
@@ -202,70 +215,158 @@ struct PosterArtwork: View {
 struct AnimePosterCard: View {
     let anime: Anime
     var width: CGFloat? = nil
+    var listKind: AnimeListKind? = nil
+    var isFavorite = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PosterArtwork(anime: anime)
+        VStack(alignment: .leading, spacing: 7) {
+            PosterArtwork(
+                anime: anime,
+                listKind: listKind,
+                isFavorite: isFavorite
+            )
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(anime.title.uppercased())
-                    .font(.app(11, weight: .bold))
-                    .tracking(0.2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(anime.title)
+                    .font(.app(12, weight: .semibold))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit2Fixed()
 
-                Text(anime.listSubtitle)
-                    .font(.app(9, weight: .regular))
-                    .foregroundStyle(Theme.textTertiary)
-                    .lineLimit(1)
+                if !anime.listSubtitle.isEmpty {
+                    Text(anime.listSubtitle)
+                        .font(.app(10.5, weight: .regular))
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(1)
+                }
             }
-            .padding(.horizontal, 7)
-            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surfaceRaised)
         }
         .frame(width: width, alignment: .leading)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous)
-                .stroke(Theme.stroke, lineWidth: 1)
-        )
         .contentShape(Rectangle())
+    }
+}
+
+struct AnimeListRowCard: View {
+    let anime: Anime
+    var listKind: AnimeListKind? = nil
+    var isFavorite = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            RemoteImage(url: anime.poster?.cardURL)
+                .frame(width: 78, height: 112)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous)
+                        .stroke(Theme.stroke, lineWidth: 1)
+                )
+                .overlay(alignment: .bottomLeading) {
+                    if let rating = anime.ratingText {
+                        RatingBadge(value: rating, compact: true)
+                            .padding(5)
+                    }
+                }
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .top, spacing: 6) {
+                    Text(anime.title)
+                        .font(.app(14, weight: .bold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+
+                    Spacer(minLength: 4)
+
+                    if isFavorite {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.brand)
+                            .padding(.top, 2)
+                    }
+                }
+
+                HStack(spacing: 6) {
+                    if !anime.listSubtitle.isEmpty {
+                        Text(anime.listSubtitle)
+                            .font(.app(11.5, weight: .medium))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    if let episodes = anime.episodesText {
+                        Text("· \(episodes)")
+                            .font(.app(11.5, weight: .medium))
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                }
+                .lineLimit(1)
+
+                if let genres = anime.genres, !genres.isEmpty {
+                    Text(genres.prefix(3).map(\.title).joined(separator: " · "))
+                        .font(.app(11, weight: .regular))
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(1)
+                }
+
+                if let description = anime.description?.cleanedHTML.nilIfEmpty {
+                    Text(description)
+                        .font(.app(11.5, weight: .regular))
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+
+                if let listKind {
+                    HStack(spacing: 4) {
+                        Image(systemName: listKind.icon)
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(listKind.title)
+                            .font(.app(10.5, weight: .semibold))
+                    }
+                    .foregroundStyle(Theme.brand)
+                    .padding(.top, 1)
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surfaceCard(cornerRadius: Theme.cardRadius)
     }
 }
 
 struct FeaturedCard: View {
     let anime: Anime
+    var listKind: AnimeListKind? = nil
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             RemoteImage(url: anime.poster?.largeURL)
-                .frame(height: 372)
+                .frame(height: 396)
 
             LinearGradient(
                 stops: [
-                    .init(color: Color.black.opacity(0.46), location: 0.0),
-                    .init(color: .clear, location: 0.24),
-                    .init(color: Theme.background.opacity(0.10), location: 0.46),
-                    .init(color: Theme.background.opacity(0.86), location: 0.82),
-                    .init(color: Theme.background, location: 1.0)
+                    .init(color: Color.black.opacity(0.45), location: 0.0),
+                    .init(color: .clear, location: 0.28),
+                    .init(color: Theme.background.opacity(0.25), location: 0.50),
+                    .init(color: Theme.background.opacity(0.88), location: 0.82),
+                    .init(color: Theme.background.opacity(0.98), location: 1.0)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
 
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top) {
-                    Text("В ТРЕНДЕ")
-                        .font(.app(9, weight: .black))
-                        .tracking(1.1)
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(Theme.brand)
-                        )
+                HStack(alignment: .center) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("В тренде")
+                            .font(.app(11, weight: .bold))
+                    }
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Theme.brand))
 
                     Spacer()
 
@@ -276,15 +377,14 @@ struct FeaturedCard: View {
 
                 Spacer(minLength: 10)
 
-                Text(anime.title.uppercased())
-                    .font(.app(24, weight: .heavy))
-                    .tracking(0.2)
+                Text(anime.title)
+                    .font(.app(23, weight: .heavy))
                     .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(3)
+                    .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                    .shadow(color: .black.opacity(0.45), radius: 10, y: 3)
+                    .shadow(color: .black.opacity(0.5), radius: 10, y: 3)
 
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     if let year = anime.yearText {
                         MetaChip(text: year)
                     }
@@ -297,37 +397,44 @@ struct FeaturedCard: View {
                 }
 
                 HStack(spacing: 10) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 7) {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 10, weight: .bold))
-                        Text("СМОТРЕТЬ")
-                            .font(.app(12, weight: .bold))
-                            .tracking(0.8)
+                            .font(.system(size: 11, weight: .bold))
+                        Text("Смотреть")
+                            .font(.app(13, weight: .bold))
                     }
                     .foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 18)
                     .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Theme.accentGradient)
-                    )
+                    .background(Capsule().fill(Theme.accentGradient))
                     .accentGlow(radius: 14, intensity: 0.34)
 
-                    if let genre = anime.genres?.first?.title {
-                        Text(genre.uppercased())
-                            .font(.app(9, weight: .semibold))
-                            .tracking(0.4)
+                    if let listKind {
+                        HStack(spacing: 5) {
+                            Image(systemName: listKind.icon)
+                                .font(.system(size: 11, weight: .semibold))
+                            Text(listKind.title)
+                                .font(.app(11.5, weight: .semibold))
+                        }
+                        .foregroundStyle(Theme.textPrimary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(Capsule().fill(Color.white.opacity(0.14)))
+                    } else if let genre = anime.genres?.first?.title {
+                        Text(genre)
+                            .font(.app(12, weight: .medium))
                             .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
                     }
                 }
             }
-            .padding(14)
+            .padding(16)
         }
-        .frame(height: 372)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+        .frame(height: 396)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
-                .stroke(Theme.stroke, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Theme.strokeStrong, lineWidth: 1)
         }
         .contentShape(Rectangle())
     }
@@ -337,56 +444,56 @@ struct ContinueWatchingCard: View {
     let entry: HistoryEntry
 
     var body: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 10) {
             RemoteImage(url: entry.posterRemoteURL)
-                .frame(width: 56, height: 78)
-                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                .frame(width: 58, height: 82)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Theme.stroke, lineWidth: 1)
+                )
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(entry.title.uppercased())
-                    .font(.app(11, weight: .bold))
+            VStack(alignment: .leading, spacing: 5) {
+                Text(entry.title)
+                    .font(.app(12.5, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(2)
+                    .multilineTextAlignment(.leading)
 
                 Text(progressLabel)
-                    .font(.app(8.5, weight: .bold))
-                    .tracking(0.3)
+                    .font(.app(10.5, weight: .semibold))
                     .foregroundStyle(entry.isFinished ? Theme.textTertiary : Theme.brand)
                     .lineLimit(1)
 
                 if entry.progressFraction > 0 {
                     PlaybackProgressBar(progress: entry.progressFraction)
-                        .padding(.top, 1)
                 }
 
-                Text(Formatters.relativeDayTitle(for: entry.updatedAt).uppercased())
-                    .font(.app(8, weight: .regular))
+                Text(Formatters.relativeDayTitle(for: entry.updatedAt))
+                    .font(.app(10, weight: .regular))
                     .foregroundStyle(Theme.textTertiary)
                     .lineLimit(1)
             }
 
             Spacer(minLength: 0)
+
+            Image(systemName: "play.circle.fill")
+                .font(.system(size: 24))
+                .foregroundStyle(Theme.brand)
         }
-        .padding(8)
-        .frame(width: 252, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Theme.surfaceRaised)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .stroke(Theme.stroke, lineWidth: 1)
-        )
+        .padding(10)
+        .frame(width: 272, alignment: .leading)
+        .surfaceCard(cornerRadius: Theme.cardRadius)
     }
 
     private var progressLabel: String {
         if let seconds = entry.resumeSeconds, let time = Formatters.playbackTime(seconds) {
-            return "ПРОДОЛЖИТЬ С \(time)"
+            return "Продолжить с \(time)"
         }
         if entry.isFinished {
-            return "СЕРИЯ \(entry.episodeNumber) · ПРОСМОТРЕНО"
+            return "Серия \(entry.episodeNumber) · просмотрено"
         }
-        return "СЕРИЯ \(entry.episodeNumber)"
+        return "Серия \(entry.episodeNumber)"
     }
 }
 
@@ -397,14 +504,14 @@ struct PlaybackProgressBar: View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Theme.stroke)
+                    .fill(Theme.strokeStrong)
 
                 Capsule()
                     .fill(Theme.brand)
                     .frame(width: proxy.size.width * min(1, max(0, progress)))
             }
         }
-        .frame(height: 3)
+        .frame(height: 3.5)
         .accessibilityHidden(true)
     }
 }
@@ -416,34 +523,29 @@ struct ErrorStateView: View {
     let retry: () -> Void
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             Image(systemName: "wifi.exclamationmark")
-                .font(.system(size: 30, weight: .medium))
+                .font(.system(size: 32, weight: .medium))
                 .foregroundStyle(Theme.brand)
 
-            Text("НЕ УДАЛОСЬ ЗАГРУЗИТЬ")
-                .font(.app(15, weight: .bold))
-                .tracking(0.8)
+            Text("Не удалось загрузить")
+                .font(.app(16, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
 
             Text(message)
-                .font(.app(12, weight: .regular))
+                .font(.app(13, weight: .regular))
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .lineSpacing(2)
 
             Button(action: retry) {
-                Text("ПОВТОРИТЬ")
-                    .font(.app(11, weight: .bold))
-                    .tracking(0.7)
+                Text("Повторить")
+                    .font(.app(13, weight: .bold))
                     .foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 9)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Theme.accent)
-                    )
-                    .accentGlow(radius: 10, intensity: 0.26)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .background(Capsule().fill(Theme.accentGradient))
+                    .accentGlow(radius: 12, intensity: 0.28)
             }
             .buttonStyle(.plain)
             .padding(.top, 4)
@@ -461,16 +563,15 @@ struct EmptyStateView: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 30, weight: .medium))
+                .font(.system(size: 32, weight: .medium))
                 .foregroundStyle(Theme.textTertiary)
 
-            Text(title.uppercased())
-                .font(.app(15, weight: .bold))
-                .tracking(0.7)
+            Text(title)
+                .font(.app(16, weight: .bold))
                 .foregroundStyle(Theme.textPrimary)
 
             Text(message)
-                .font(.app(12, weight: .regular))
+                .font(.app(13, weight: .regular))
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .lineSpacing(2)
@@ -484,25 +585,21 @@ struct PosterSkeleton: View {
     @State private var pulsing = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 7) {
             RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous)
                 .fill(Theme.surface)
                 .aspectRatio(2.0 / 3.0, contentMode: .fit)
 
-            VStack(alignment: .leading, spacing: 6) {
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
+            VStack(alignment: .leading, spacing: 5) {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .fill(Theme.surface)
-                    .frame(height: 10)
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .frame(height: 11)
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .fill(Theme.surface)
-                    .frame(width: 62, height: 8)
+                    .frame(width: 66, height: 9)
             }
-            .padding(7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surfaceRaised)
         }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous))
-        .opacity(pulsing ? 0.55 : 1.0)
+        .opacity(pulsing ? 0.5 : 1.0)
         .onAppear {
             withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
                 pulsing = true
@@ -516,33 +613,29 @@ struct InlineErrorView: View {
     var retry: (() -> Void)? = nil
 
     var body: some View {
-        HStack(alignment: .top, spacing: 9) {
-            Rectangle()
-                .fill(Theme.brand)
-                .frame(width: 2)
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.brand)
 
             Text(message)
-                .font(.app(11, weight: .regular))
+                .font(.app(12, weight: .regular))
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 4)
 
             if let retry {
-                Button {
-                    retry()
-                } label: {
-                    Text("ПОВТОРИТЬ")
-                        .font(.app(9, weight: .bold))
-                        .tracking(0.4)
+                Button(action: retry) {
+                    Text("Повторить")
+                        .font(.app(11.5, weight: .bold))
                         .foregroundStyle(Theme.brand)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(10)
-        .background(Theme.surfaceRaised)
-        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .padding(12)
+        .surfaceCard(cornerRadius: 10)
     }
 }
 
@@ -553,12 +646,11 @@ struct SiteLogo: View {
         Image("SiteLogo")
             .resizable()
             .aspectRatio(contentMode: .fit)
-            .frame(height: 34)
-            .accessibilityLabel("Yummy Anime")
+            .frame(height: 30)
+            .accessibilityLabel("YummyAnime")
     }
 }
 
-/// Верхняя панель главной: логотип, вход/аватар и поиск — как в шапке сайта.
 struct SiteTopBar: View {
     @EnvironmentObject private var account: AccountStore
 
@@ -566,60 +658,44 @@ struct SiteTopBar: View {
     let onSearchTap: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                SiteLogo()
+        HStack(spacing: 10) {
+            SiteLogo()
 
-                Spacer(minLength: 8)
-
-                Button(action: onAccountTap) {
-                    accountButton
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(account.profile == nil ? "Войти в аккаунт" : "Открыть профиль")
-            }
-            .padding(.horizontal, Theme.contentPadding)
-            .padding(.top, 4)
-            .padding(.bottom, 9)
+            Spacer(minLength: 8)
 
             Button(action: onSearchTap) {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.brand)
-
-                    Text("НАЙТИ АНИМЕ ПО НАЗВАНИЮ")
-                        .font(.app(10, weight: .regular))
-                        .tracking(0.7)
-                        .foregroundStyle(Theme.textTertiary)
-                        .lineLimit(1)
-
-                    Spacer(minLength: 4)
-
-                    Text("КАТАЛОГ")
-                        .font(.app(9, weight: .bold))
-                        .tracking(0.5)
-                        .foregroundStyle(Theme.brand)
+                        .foregroundStyle(Theme.textPrimary)
+                    Text("Поиск")
+                        .font(.app(12.5, weight: .semibold))
+                        .foregroundStyle(Theme.textSecondary)
                 }
-                .padding(.horizontal, 11)
-                .frame(height: 38)
-                .background(Theme.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .stroke(Theme.stroke, lineWidth: 1)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(Capsule().fill(Theme.surfaceRaised))
+                .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, Theme.contentPadding)
-            .padding(.bottom, 10)
+            .accessibilityLabel("Поиск в каталоге")
 
-            Rectangle()
-                .fill(Theme.brand)
-                .frame(height: 2)
-                .shadow(color: Theme.brand.opacity(0.5), radius: 7)
+            Button(action: onAccountTap) {
+                accountButton
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(account.profile == nil ? "Войти в аккаунт" : "Открыть профиль")
         }
-        .background(Theme.background)
+        .padding(.horizontal, Theme.contentPadding)
+        .padding(.vertical, 10)
+        .background(
+            Theme.background.opacity(0.95)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(Theme.stroke)
+                        .frame(height: 0.5)
+                }
+        )
     }
 
     @ViewBuilder
@@ -627,40 +703,94 @@ struct SiteTopBar: View {
         if let profile = account.profile {
             if let avatar = account.avatarDisplayURL {
                 RemoteImage(url: avatar)
-                    .frame(width: 32, height: 32)
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .stroke(Theme.brand, lineWidth: 1.5)
-                    )
+                    .frame(width: 34, height: 34)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(Theme.brand, lineWidth: 1.5))
             } else {
                 Text(profile.initials)
                     .font(.app(12, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
-                    .frame(width: 32, height: 32)
-                    .background(Theme.surfaceRaised)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .stroke(Theme.brand, lineWidth: 1.5)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Theme.surfaceRaised))
+                    .overlay(Circle().stroke(Theme.brand, lineWidth: 1.5))
             }
         } else if account.isRestoring {
             ProgressView()
                 .tint(Theme.accent)
-                .frame(width: 64, height: 32)
+                .frame(width: 56, height: 34)
         } else {
-            Text("ВХОД")
-                .font(.app(11, weight: .bold))
-                .tracking(0.8)
+            Text("Войти")
+                .font(.app(12, weight: .bold))
                 .foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 14)
-                .frame(height: 32)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Theme.accentGradient)
-                )
-                .accentGlow(radius: 10, intensity: 0.3)
+                .frame(height: 34)
+                .background(Capsule().fill(Theme.accentGradient))
+                .accentGlow(radius: 10, intensity: 0.25)
+        }
+    }
+}
+
+/// Переиспользуемое контекстное меню для быстрого добавления в списки с любой карточки.
+struct AnimeLibraryContextMenu: View {
+    let anime: Anime
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var account: AccountStore
+
+    var body: some View {
+        let currentList = library.listKind(for: anime.id)
+        let isFav = library.isFavorite(anime.id)
+
+        Menu {
+            ForEach(AnimeListKind.allCases) { kind in
+                Button {
+                    setList(currentList == kind ? nil : kind)
+                } label: {
+                    if currentList == kind {
+                        Label(kind.title, systemImage: "checkmark")
+                    } else {
+                        Label(kind.title, systemImage: kind.icon)
+                    }
+                }
+            }
+
+            if currentList != nil {
+                Divider()
+                Button(role: .destructive) {
+                    setList(nil)
+                } label: {
+                    Label("Убрать из списка", systemImage: "minus.circle")
+                }
+            }
+        } label: {
+            Label(
+                currentList.map { "Список: \($0.title)" } ?? "Добавить в список",
+                systemImage: currentList?.icon ?? "plus.square.on.square"
+            )
+        }
+
+        Button {
+            toggleFavorite()
+        } label: {
+            Label(
+                isFav ? "Убрать из любимых" : "В любимое",
+                systemImage: isFav ? "heart.slash" : "heart"
+            )
+        }
+    }
+
+    private func setList(_ list: AnimeListKind?) {
+        library.setList(list, for: anime)
+        guard account.hasSession else { return }
+        Task {
+            await account.saveListChange(animeID: anime.id, list: list, library: library)
+        }
+    }
+
+    private func toggleFavorite() {
+        let newValue = library.toggleFavorite(anime)
+        guard account.hasSession else { return }
+        Task {
+            await account.saveFavoriteChange(animeID: anime.id, isFavorite: newValue, library: library)
         }
     }
 }
