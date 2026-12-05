@@ -141,6 +141,14 @@ struct APIClient {
         return entries.filter { $0.isFavorite || $0.listKind != nil }
     }
 
+    /// Статистика просмотров пользователя по жанрам.
+    func userGenreStats(userID: Int) async throws -> [UserGenreStat] {
+        try await request(
+            path: "/users/\(userID)/stats/genres",
+            requiresAuth: true
+        )
+    }
+
     func setList(animeID: Int, list: AnimeListKind?) async throws {
         if let list {
             try await requestVoid(

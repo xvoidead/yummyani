@@ -99,14 +99,19 @@ struct AnimeDetailView: View {
             }
         }
         .task {
+            library.rememberGenres(for: viewModel.anime)
             await viewModel.loadIfNeeded(
-                preferredVideoID: library.lastEpisode(for: anime.id)?.videoID
+                preferredVideoID: library.lastEpisode(for: anime.id)?.videoID,
+                preferredGroupSelector: { library.preferredGroup(in: $0) }
             )
+            library.rememberGenres(for: viewModel.anime)
         }
         .refreshable {
             await viewModel.refresh(
-                preferredVideoID: library.lastEpisode(for: anime.id)?.videoID
+                preferredVideoID: library.lastEpisode(for: anime.id)?.videoID,
+                preferredGroupSelector: { library.preferredGroup(in: $0) }
             )
+            library.rememberGenres(for: viewModel.anime)
         }
         .fullScreenCover(item: $playbackRequest) { request in
             PlayerView(

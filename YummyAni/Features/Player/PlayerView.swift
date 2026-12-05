@@ -123,6 +123,12 @@ struct PlayerView: View {
                     .padding(.horizontal, isFullStage ? 0 : 12)
                     .padding(.top, isFullStage ? 0 : 8)
 
+                if isTheaterMode && !isCompactHeight {
+                    seekQuickBar
+                        .padding(.horizontal, Theme.contentPadding)
+                        .padding(.top, 14)
+                }
+
                 if isFullStage {
                     Spacer(minLength: 0)
                 }
@@ -131,6 +137,10 @@ struct PlayerView: View {
                     episodeQuickBar
                         .padding(.horizontal, Theme.contentPadding)
                         .padding(.top, 12)
+
+                    seekQuickBar
+                        .padding(.horizontal, Theme.contentPadding)
+                        .padding(.top, 8)
 
                     controls
                 }
@@ -318,6 +328,18 @@ struct PlayerView: View {
                     }
 
                     Spacer(minLength: 8)
+
+                    HStack(spacing: 5) {
+                        compactSeekButton(label: "-10", systemImage: "gobackward.10") {
+                            seekBy(-10)
+                        }
+                        compactSeekButton(label: "+10", systemImage: "goforward.10") {
+                            seekBy(10)
+                        }
+                        compactSeekButton(label: "+85с", systemImage: "forward.end.fill", accented: true) {
+                            seekBy(85)
+                        }
+                    }
 
                     if let prev = previousVideo {
                         Button {
@@ -951,6 +973,138 @@ struct PlayerView: View {
             .buttonStyle(.plain)
             .disabled(nextVideo == nil)
         }
+    }
+
+    private var seekQuickBar: some View {
+        HStack(spacing: 8) {
+            if let timerText = playbackTimerText {
+                HStack(spacing: 5) {
+                    Image(systemName: "clock")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(Theme.textTertiary)
+                    Text(timerText)
+                        .font(.app(11.5, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 1))
+            }
+
+            Spacer(minLength: 4)
+
+            seekButton(title: "-10с", icon: "gobackward.10", accented: false) {
+                seekBy(-10)
+            }
+
+            seekButton(title: "+10с", icon: "goforward.10", accented: false) {
+                seekBy(10)
+            }
+
+            seekButton(title: "+85с", icon: "forward.end.fill", accented: true) {
+                seekBy(85)
+            }
+        }
+    }
+
+    private func seekButton(
+        title: String,
+        icon: String,
+        accented: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .bold))
+                Text(title)
+                    .font(.app(11.5, weight: .bold))
+                    .monospacedDigit()
+            }
+            .foregroundStyle(accented ? Theme.brand : Theme.textPrimary)
+            .padding(.horizontal, 11)
+            .frame(height: 32)
+            .background(
+                Capsule()
+                    .fill(accented ? AnyShapeStyle(Theme.brand.opacity(0.16)) : AnyShapeStyle(Material.ultraThinMaterial))
+            )
+            .overlay(
+                Capsule()
+                    .stroke(accented ? Theme.brand.opacity(0.45) : Color.white.opacity(0.10), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Перемотка \(title)")
+    }
+
+    private func compactSeekButton(
+        label: String,
+        systemImage: String,
+        accented: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 10.5, weight: .bold))
+                Text(label)
+                    .font(.app(10.5, weight: .bold))
+                    .monospacedDigit()
+            }
+            .foregroundStyle(accented ? Theme.brand : Theme.textPrimary)
+            .padding(.horizontal, 8)
+            .frame(height: 32)
+            .background(
+                Capsule()
+                    .fill(accented ? AnyShapeStyle(Theme.brand.opacity(0.18)) : AnyShapeStyle(Material.ultraThinMaterial))
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Перемотка \(label)")
+    }
+
+    private var effectivePlaybackPosition: Double {
+        if currentPosition > 0 {
+            return currentPosition
+        }
+        if lastPosition > 0 {
+            return lastPosition
+        }
+        if let selectedVideo {
+            return resumePosition(for: selectedVideo)
+        }
+        return 0
+    }
+
+    private var playbackTimerText: String? {
+        guard let currentText = Formatters.playbackTime(Int(effectivePlaybackPosition.rounded())) else {
+            return nil
+        }
+        if let total = lastDuration ?? selectedVideo?.duration.map(Double.init),
+           total > 0,
+           let totalText = Formatters.playbackTime(Int(total.rounded())) {
+            return "\(currentText) / \(totalText)"
+        }
+        return currentText
+    }
+
+    private func seekBy(_ delta: Double) {
+        guard let video = selectedVideo else { return }
+        let base = effectivePlaybackPosition
+        var target = max(0, base + delta)
+        if let total = lastDuration ?? video.duration.map(Double.init), total > 2 {
+            target = min(target, max(0, total - 1))
+        }
+
+        seekCounter += 1
+        seekRequest = PlayerSeekRequest(id: seekCounter, position: target)
+        currentPosition = target
+        lastPosition = target
+        lastPositionVideoID = video.videoID
+
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
     private var controls: some View {

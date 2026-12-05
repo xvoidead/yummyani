@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var navigation: AppNavigation
     @StateObject private var viewModel = HomeViewModel()
     @State private var heroIndex = 0
@@ -67,6 +68,10 @@ struct HomeView: View {
                                 }
                             }
 
+                            if !viewModel.favoriteGenres.isEmpty && (!viewModel.genreRecommendations.isEmpty || viewModel.isLoadingRecommendations) {
+                                personalGenreSection
+                            }
+
                             if !viewModel.trending.isEmpty {
                                 AnimeHorizontalRow(
                                     title: "В тренде",
@@ -119,10 +124,146 @@ struct HomeView: View {
                 }
             }
             .refreshable {
-                await viewModel.refresh()
+                async let main: Void = viewModel.refresh()
+                async let personal: Void = viewModel.loadPersonalRecommendations(
+                    library: library,
+                    userID: account.profile?.id,
+                    force: true
+                )
+                _ = await (main, personal)
             }
             .task {
-                await viewModel.loadIfNeeded()
+                async let main: Void = viewModel.loadIfNeeded()
+                async let personal: Void = viewModel.loadPersonalRecommendations(
+                    library: library,
+                    userID: account.profile?.id
+                )
+                _ = await (main, personal)
+            }
+            .onChange(of: account.profile?.id) { _, newID in
+                Task {
+                    await viewModel.loadPersonalRecommendations(
+                        library: library,
+                        userID: newID,
+                        force: true
+                    )
+                }
+            }
+            .onChange(of: library.items.count) { _, _ in
+                Task {
+                    await viewModel.loadPersonalRecommendations(
+                        library: library,
+                        userID: account.profile?.id
+                    )
+                }
+            }
+            .onChange(of: library.cachedGenresByAnimeID.count) { _, _ in
+                Task {
+                    await viewModel.loadPersonalRecommendations(
+                        library: library,
+                        userID: account.profile?.id
+                    )
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var personalGenreSection: some View {
+        let selected = viewModel.selectedGenre
+        let selectedSlug = selected?.genreSlug
+
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(
+                title: "Для вас",
+                subtitle: selected.map { "Основной жанр: \($0.title)" },
+                actionTitle: selectedSlug != nil ? "Все" : nil
+            ) {
+                if let slug = selectedSlug {
+                    navigation.openCatalog(genreHref: slug)
+                }
+            }
+
+            if viewModel.favoriteGenres.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(viewModel.favoriteGenres) { stat in
+                            let isSelected = selected?.id == stat.id
+                            Button {
+                                Task {
+                                    await viewModel.selectRecommendedGenre(
+                                        stat,
+                                        knownIDs: library.knownAnimeIDs
+                                    )
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(stat.title)
+                                        .font(.app(12.5, weight: isSelected ? .bold : .semibold))
+                                        .foregroundStyle(isSelected ? Color.white : Theme.textPrimary)
+
+                                    Text("\(stat.count)")
+                                        .font(.app(10.5, weight: .bold))
+                                        .foregroundStyle(isSelected ? Color.white.opacity(0.85) : Theme.textTertiary)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 1.5)
+                                        .background(
+                                            Capsule()
+                                                .fill(isSelected ? Color.white.opacity(0.20) : Color.white.opacity(0.08))
+                                        )
+                                }
+                                .padding(.horizontal, 12)
+                                .frame(height: 32)
+                                .background(
+                                    Capsule()
+                                        .fill(isSelected ? AnyShapeStyle(Theme.brand) : AnyShapeStyle(Material.ultraThinMaterial))
+                                )
+                                .overlay(
+                                    Capsule()
+                                        .stroke(
+                                            isSelected ? Color.white.opacity(0.25) : Color.white.opacity(0.10),
+                                            lineWidth: 1
+                                        )
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, Theme.contentPadding)
+                }
+            }
+
+            if viewModel.isLoadingRecommendations && viewModel.genreRecommendations.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 11) {
+                        ForEach(0..<4, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous)
+                                .fill(Theme.surface)
+                                .frame(width: 128, height: 184)
+                        }
+                    }
+                    .padding(.horizontal, Theme.contentPadding)
+                }
+            } else if !viewModel.genreRecommendations.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 11) {
+                        ForEach(viewModel.genreRecommendations) { item in
+                            NavigationLink(value: AppRoute.anime(item)) {
+                                AnimePosterCard(
+                                    anime: item,
+                                    width: 128,
+                                    listKind: library.listKind(for: item.id),
+                                    isFavorite: library.isFavorite(item.id)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                AnimeLibraryContextMenu(anime: item)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Theme.contentPadding)
+                }
             }
         }
     }

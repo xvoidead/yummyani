@@ -49,20 +49,38 @@ final class AnimeDetailViewModel: ObservableObject {
         return nil
     }
 
-    func loadIfNeeded(preferredVideoID: Int? = nil) async {
+    func loadIfNeeded(
+        preferredVideoID: Int? = nil,
+        preferredGroupSelector: (([VideoGroup]) -> VideoGroup?)? = nil
+    ) async {
         guard !didLoad else { return }
         didLoad = true
-        await loadAll(preferredVideoID: preferredVideoID)
+        await loadAll(
+            preferredVideoID: preferredVideoID,
+            preferredGroupSelector: preferredGroupSelector
+        )
     }
 
-    func refresh(preferredVideoID: Int? = nil) async {
+    func refresh(
+        preferredVideoID: Int? = nil,
+        preferredGroupSelector: (([VideoGroup]) -> VideoGroup?)? = nil
+    ) async {
         didLoad = true
-        await loadAll(preferredVideoID: preferredVideoID)
+        await loadAll(
+            preferredVideoID: preferredVideoID,
+            preferredGroupSelector: preferredGroupSelector
+        )
     }
 
-    private func loadAll(preferredVideoID: Int?) async {
+    private func loadAll(
+        preferredVideoID: Int?,
+        preferredGroupSelector: (([VideoGroup]) -> VideoGroup?)? = nil
+    ) async {
         async let details: Void = loadDetails()
-        async let videosTask: Void = loadVideos(preferredVideoID: preferredVideoID)
+        async let videosTask: Void = loadVideos(
+            preferredVideoID: preferredVideoID,
+            preferredGroupSelector: preferredGroupSelector
+        )
         async let recs: Void = loadRecommendations()
         _ = await (details, videosTask, recs)
     }
@@ -84,7 +102,10 @@ final class AnimeDetailViewModel: ObservableObject {
         isLoadingDetails = false
     }
 
-    func loadVideos(preferredVideoID: Int? = nil) async {
+    func loadVideos(
+        preferredVideoID: Int? = nil,
+        preferredGroupSelector: (([VideoGroup]) -> VideoGroup?)? = nil
+    ) async {
         isLoadingVideos = true
         videosError = nil
         do {
@@ -95,6 +116,8 @@ final class AnimeDetailViewModel: ObservableObject {
                 if let preferredVideoID,
                    let preferredGroup = VideoGrouping.group(containing: preferredVideoID, in: grouped) {
                     selectedGroupID = preferredGroup.id
+                } else if let defaultGroup = preferredGroupSelector?(grouped) {
+                    selectedGroupID = defaultGroup.id
                 } else {
                     selectedGroupID = grouped.first?.id
                 }

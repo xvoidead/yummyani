@@ -9,6 +9,10 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var items: [StoredAnime] = []
     @Published private(set) var history: [HistoryEntry] = []
     @Published private(set) var watchedEpisodes: [Int: Set<Int>] = [:]
+    @Published private(set) var cachedGenresByAnimeID: [Int: [StoredGenre]] = [:]
+    @Published private(set) var pinnedDubbing: String?
+    @Published private(set) var recentDubbing: String?
+    @Published private(set) var preferredPlayer: String?
     /// Несинхронизированные изменения избранного: `true` — добавить, `false` — удалить.
     @Published private(set) var pendingFavoriteChanges: [Int: Bool] = [:]
     /// Несинхронизированные изменения статусных списков («Смотрю», «В планах» и др.).
@@ -23,6 +27,10 @@ final class LibraryStore: ObservableObject {
     private let legacyFavoritesKey = "yummyani.favorites.v1"
     private let historyKey = "yummyani.history.v1"
     private let watchedKey = "yummyani.watchedEpisodes.v1"
+    private let animeGenresKey = "yummyani.animeGenres.v1"
+    private let pinnedDubbingKey = "yummyani.preferredDubbing.pinned.v1"
+    private let recentDubbingKey = "yummyani.preferredDubbing.recent.v1"
+    private let preferredPlayerKey = "yummyani.preferredPlayer.v1"
     private let pendingKey = "yummyani.favorites.pending.v1"
     private let pendingListKey = "yummyani.lists.pending.v1"
     private let pendingWatchesKey = "yummyani.watches.pending.v1"
@@ -30,6 +38,9 @@ final class LibraryStore: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        pinnedDubbing = defaults.string(forKey: pinnedDubbingKey)
+        recentDubbing = defaults.string(forKey: recentDubbingKey)
+        preferredPlayer = defaults.string(forKey: preferredPlayerKey)
         load()
 
         hasSyncedFavorites = defaults.bool(forKey: syncedKey)
@@ -81,6 +92,174 @@ final class LibraryStore: ObservableObject {
             .count
     }
 
+    var effectivePreferredDubbing: String? {
+        pinnedDubbing ?? recentDubbing
+    }
+
+    func isPinnedDubbing(_ dubbing: String) -> Bool {
+        guard let pinnedDubbing else { return false }
+        let clean = VideoGrouping.cleanLabel(dubbing, removingPrefixes: ["Озвучка "])
+        return pinnedDubbing.caseInsensitiveCompare(clean) == .orderedSame
+    }
+
+    func togglePinnedDubbing(_ dubbing: String) {
+        let clean = VideoGrouping.cleanLabel(dubbing, removingPrefixes: ["Озвучка "])
+        guard !clean.isEmpty else { return }
+        if isPinnedDubbing(clean) {
+            pinnedDubbing = nil
+            defaults.removeObject(forKey: pinnedDubbingKey)
+        } else {
+            pinnedDubbing = clean
+            recentDubbing = clean
+            defaults.set(clean, forKey: pinnedDubbingKey)
+            defaults.set(clean, forKey: recentDubbingKey)
+        }
+    }
+
+    func rememberSelectedGroup(_ group: VideoGroup) {
+        let cleanDub = group.cleanDubbing
+        let cleanPl = group.cleanPlayer
+        if recentDubbing != cleanDub {
+            recentDubbing = cleanDub
+            defaults.set(cleanDub, forKey: recentDubbingKey)
+        }
+        if preferredPlayer != cleanPl {
+            preferredPlayer = cleanPl
+            defaults.set(cleanPl, forKey: preferredPlayerKey)
+        }
+    }
+
+    /// Подбирает вариант озвучки и плеера на основе закреплённой или последней
+    /// выбранной студии пользователя.
+    func preferredGroup(in groups: [VideoGroup]) -> VideoGroup? {
+        guard !groups.isEmpty else { return nil }
+        let dubbings = VideoGrouping.dubbings(from: groups)
+
+        if let pinnedDubbing,
+           let match = dubbings.first(where: { $0.displayName.caseInsensitiveCompare(pinnedDubbing) == .orderedSame }) {
+            return VideoGrouping.preferredGroup(
+                in: match,
+                matchingEpisode: nil,
+                preferredPlayer: preferredPlayer
+            ) ?? match.groups.first
+        }
+
+        if let recentDubbing,
+           let match = dubbings.first(where: { $0.displayName.caseInsensitiveCompare(recentDubbing) == .orderedSame }) {
+            return VideoGrouping.preferredGroup(
+                in: match,
+                matchingEpisode: nil,
+                preferredPlayer: preferredPlayer
+            ) ?? match.groups.first
+        }
+
+        if let preferredPlayer,
+           let byPlayer = groups.first(where: { $0.cleanPlayer.caseInsensitiveCompare(preferredPlayer) == .orderedSame }) {
+            return byPlayer
+        }
+
+        return groups.first
+    }
+
+    var knownAnimeIDs: Set<Int> {
+        var ids = Set(items.map(\.id))
+        ids.formUnion(history.map(\.animeID))
+        ids.formUnion(watchedEpisodes.keys)
+        return ids
+    }
+
+    func rememberGenres(for anime: Anime) {
+        let extracted = (anime.genres ?? []).compactMap(StoredGenre.init(genre:))
+        guard !extracted.isEmpty else { return }
+        if cachedGenresByAnimeID[anime.id] != extracted {
+            cachedGenresByAnimeID[anime.id] = extracted
+            saveCachedGenres()
+        }
+    }
+
+    /// Локальный рейтинг жанров на основе списков («Любимое», «Просмотрено»,
+    /// «Смотрю», «Запланировано») и истории просмотра.
+    func topGenres(limit: Int = 5) -> [UserGenreStat] {
+        var weights: [Int: Int] = [:]
+
+        for item in items {
+            let listWeight: Int
+            if item.isFavorite {
+                listWeight = 3
+            } else {
+                switch item.list {
+                case .completed: listWeight = 3
+                case .watching: listWeight = 2
+                case .planned, .onHold: listWeight = 1
+                case .dropped, nil: listWeight = 0
+                }
+            }
+            if listWeight > 0 {
+                weights[item.id] = max(weights[item.id] ?? 0, listWeight)
+            }
+        }
+
+        for entry in history {
+            if let existing = items.first(where: { $0.id == entry.animeID }),
+               existing.list == .dropped && !existing.isFavorite {
+                continue
+            }
+            weights[entry.animeID] = max(weights[entry.animeID] ?? 0, 2)
+        }
+
+        for animeID in watchedEpisodes.keys where weights[animeID] == nil {
+            weights[animeID] = 2
+        }
+
+        var scores: [String: (title: String, genreID: Int?, count: Int)] = [:]
+        for (animeID, weight) in weights {
+            guard let genres = cachedGenresByAnimeID[animeID] else { continue }
+            for genre in genres {
+                let key = genre.slug
+                let prev = scores[key]
+                scores[key] = (
+                    title: prev?.title ?? genre.title,
+                    genreID: prev?.genreID ?? genre.genreID,
+                    count: (prev?.count ?? 0) + weight
+                )
+            }
+        }
+
+        // Если списки ещё пусты, но пользователь уже открывал несколько карточек,
+        // используем их жанры с минимальным весом как мягкий старт.
+        if scores.isEmpty {
+            for genres in cachedGenresByAnimeID.values {
+                for genre in genres {
+                    let key = genre.slug
+                    let prev = scores[key]
+                    scores[key] = (
+                        title: prev?.title ?? genre.title,
+                        genreID: prev?.genreID ?? genre.genreID,
+                        count: (prev?.count ?? 0) + 1
+                    )
+                }
+            }
+        }
+
+        let sorted = scores.map { slug, info in
+            UserGenreStat(
+                genreID: info.genreID,
+                title: info.title,
+                alias: slug,
+                url: nil,
+                count: info.count
+            )
+        }
+        .sorted { lhs, rhs in
+            if lhs.count == rhs.count {
+                return lhs.title < rhs.title
+            }
+            return lhs.count > rhs.count
+        }
+
+        return Array(sorted.prefix(limit))
+    }
+
     func items(in list: AnimeListKind) -> [StoredAnime] {
         items.filter { $0.list == list }
     }
@@ -111,6 +290,7 @@ final class LibraryStore: ObservableObject {
     /// Переключает «Любимое» (`is_fav`) и возвращает новое состояние.
     @discardableResult
     func toggleFavorite(_ anime: Anime) -> Bool {
+        rememberGenres(for: anime)
         if let index = items.firstIndex(where: { $0.id == anime.id }) {
             let newValue = !items[index].isFavorite
             var updated = StoredAnime(
@@ -151,6 +331,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func setList(_ list: AnimeListKind?, for anime: Anime) {
+        rememberGenres(for: anime)
         if let index = items.firstIndex(where: { $0.id == anime.id }) {
             let currentFavorite = items[index].isFavorite
             if list == nil && !currentFavorite {
@@ -503,6 +684,23 @@ final class LibraryStore: ObservableObject {
                 saveWatchedEpisodes()
             }
         }
+
+        if let data = defaults.data(forKey: animeGenresKey),
+           let decoded = try? JSONDecoder().decode([String: [StoredGenre]].self, from: data) {
+            var loaded: [Int: [StoredGenre]] = [:]
+            for (key, genres) in decoded {
+                if let id = Int(key), !genres.isEmpty {
+                    loaded[id] = genres
+                }
+            }
+            cachedGenresByAnimeID = loaded
+        }
+    }
+
+    private func saveCachedGenres() {
+        let encoded = Dictionary(uniqueKeysWithValues: cachedGenresByAnimeID.map { (String($0.key), $0.value) })
+        guard let data = try? JSONEncoder().encode(encoded) else { return }
+        defaults.set(data, forKey: animeGenresKey)
     }
 
     private func markEpisodeWatched(animeID: Int, episodeNumber: Int) {
@@ -631,6 +829,22 @@ struct PendingWatchPayload: Codable, Equatable {
     let time: Int
     let duration: Int?
     let date: Int
+}
+
+struct StoredGenre: Codable, Hashable {
+    let title: String
+    let slug: String
+    let genreID: Int?
+
+    init?(genre: Genre) {
+        let rawSlug = genre.alias?.trimmingCharacters(in: .whitespacesAndNewlines)
+            ?? genre.url?.split(separator: "/").last.map(String.init)
+            ?? ""
+        guard !rawSlug.isEmpty else { return nil }
+        self.title = genre.title
+        self.slug = rawSlug
+        self.genreID = genre.genreID
+    }
 }
 
 struct StoredAnime: Codable, Identifiable, Hashable {
