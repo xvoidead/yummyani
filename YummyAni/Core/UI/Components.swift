@@ -13,7 +13,8 @@ struct SectionHeader: View {
         HStack(alignment: .center, spacing: 10) {
             Rectangle()
                 .fill(Theme.brand)
-                .frame(width: 3, height: subtitle == nil ? 18 : 30)
+                .frame(width: 3, height: subtitle == nil ? 18 : 32)
+                .shadow(color: Theme.brand.opacity(0.55), radius: 7)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title.uppercased())
@@ -83,11 +84,12 @@ struct SiteSectionBar: View {
         }
         .frame(height: 38)
         .frame(maxWidth: .infinity)
-        .background(Theme.surfaceRaised)
+        .background(Theme.surface)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Theme.brand)
                 .frame(height: 2)
+                .shadow(color: Theme.brand.opacity(0.45), radius: 6)
         }
     }
 }
@@ -166,6 +168,7 @@ struct FilterChip: View {
                 )
         }
         .buttonStyle(.plain)
+        .shadow(color: isSelected ? Theme.brand.opacity(0.34) : .clear, radius: 10, y: 3)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -185,7 +188,7 @@ struct PosterArtwork: View {
             .clipShape(RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous)
-                    .stroke(Color.white.opacity(0.06), lineWidth: 1)
+                    .stroke(Theme.stroke, lineWidth: 1)
             }
             .overlay(alignment: .bottomLeading) {
                 if showRating, let rating = anime.ratingText {
@@ -223,6 +226,10 @@ struct AnimePosterCard: View {
         }
         .frame(width: width, alignment: .leading)
         .clipShape(RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous)
+                .stroke(Theme.stroke, lineWidth: 1)
+        )
         .contentShape(Rectangle())
     }
 }
@@ -301,9 +308,10 @@ struct FeaturedCard: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(Theme.accentGradient)
                     )
+                    .accentGlow(radius: 14, opacity: 0.34)
 
                     if let genre = anime.genres?.first?.title {
                         Text(genre.uppercased())
@@ -356,8 +364,12 @@ struct ContinueWatchingCard: View {
         .padding(8)
         .frame(width: 252, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(Theme.surfaceRaised)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .stroke(Theme.stroke, lineWidth: 1)
         )
     }
 }
@@ -393,9 +405,10 @@ struct ErrorStateView: View {
                     .padding(.horizontal, 18)
                     .padding(.vertical, 9)
                     .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(Theme.accent)
                     )
+                    .accentGlow(radius: 10, opacity: 0.26)
             }
             .buttonStyle(.plain)
             .padding(.top, 4)
@@ -538,7 +551,7 @@ struct SiteTopBar: View {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.textTertiary)
+                        .foregroundStyle(Theme.brand)
 
                     Text("НАЙТИ АНИМЕ ПО НАЗВАНИЮ")
                         .font(.app(10, weight: .regular))
@@ -551,7 +564,7 @@ struct SiteTopBar: View {
                     Text("КАТАЛОГ")
                         .font(.app(9, weight: .bold))
                         .tracking(0.5)
-                        .foregroundStyle(Theme.textSecondary)
+                        .foregroundStyle(Theme.brand)
                 }
                 .padding(.horizontal, 11)
                 .frame(height: 38)
@@ -569,6 +582,7 @@ struct SiteTopBar: View {
             Rectangle()
                 .fill(Theme.brand)
                 .frame(height: 2)
+                .shadow(color: Theme.brand.opacity(0.5), radius: 7)
         }
         .background(Theme.background)
     }
@@ -604,15 +618,14 @@ struct SiteTopBar: View {
             Text("ВХОД")
                 .font(.app(11, weight: .bold))
                 .tracking(0.8)
-                .foregroundStyle(Theme.textPrimary)
+                .foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 14)
                 .frame(height: 32)
-                .background(Theme.surfaceRaised)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .stroke(Theme.stroke, lineWidth: 1)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Theme.accentGradient)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                .accentGlow(radius: 10, opacity: 0.3)
         }
     }
 }

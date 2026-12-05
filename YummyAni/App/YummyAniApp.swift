@@ -18,7 +18,7 @@ struct YummyAniApp: App {
                 .environmentObject(library)
                 .environmentObject(account)
                 .preferredColorScheme(.dark)
-                .tint(Theme.accent)
+                .tint(Theme.brand)
         }
     }
 
@@ -51,7 +51,7 @@ struct YummyAniApp: App {
 
         let tabAppearance = UITabBarAppearance()
         tabAppearance.configureWithOpaqueBackground()
-        tabAppearance.backgroundColor = UIColor(Theme.backgroundElevated)
+        tabAppearance.backgroundColor = UIColor(Theme.background)
         tabAppearance.shadowColor = UIColor(Theme.stroke)
 
         let itemAppearance = UITabBarItemAppearance()

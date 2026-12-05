@@ -210,9 +210,10 @@ struct AnimeDetailView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 48)
                 .background(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(Theme.accentGradient)
                 )
+                .accentGlow(radius: 16, opacity: 0.34)
                 .opacity(viewModel.videos.isEmpty && !viewModel.isLoadingVideos ? 0.55 : 1)
             }
             .buttonStyle(.plain)

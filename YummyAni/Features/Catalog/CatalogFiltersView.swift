@@ -176,7 +176,7 @@ struct CatalogFiltersView: View {
                     .padding(.horizontal, 16)
                     .frame(height: 44)
                     .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(Theme.surface)
                     )
             }
@@ -193,9 +193,10 @@ struct CatalogFiltersView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 44)
                     .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(Theme.accentGradient)
                     )
+                    .accentGlow(radius: 14, opacity: 0.3)
             }
             .buttonStyle(.plain)
         }

@@ -171,13 +171,14 @@ struct LibraryView: View {
                 .padding(.horizontal, 11)
                 .frame(height: 32)
                 .background(
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(account.profile == nil ? Theme.accent : Theme.surfaceRaised)
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(account.profile == nil ? Theme.accentGradient : Theme.surfaceRaised)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .stroke(account.profile == nil ? Color.clear : Theme.brand.opacity(0.5), lineWidth: 1)
                 )
+                .shadow(color: account.profile == nil ? Theme.brand.opacity(0.28) : .clear, radius: 10, y: 3)
             }
             .buttonStyle(.plain)
         }

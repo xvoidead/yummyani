@@ -42,9 +42,9 @@ struct CatalogView: View {
                             if viewModel.filters.activeCount > 0 {
                                 Text("\(viewModel.filters.activeCount)")
                                     .font(.app(9, weight: .bold))
-                                    .foregroundStyle(Theme.background)
+                                    .foregroundStyle(Theme.onAccent)
                                     .frame(minWidth: 15, minHeight: 15)
-                                    .background(Circle().fill(Theme.accentSecondary))
+                                    .background(Circle().fill(Theme.brand))
                                     .offset(x: 9, y: -8)
                             }
                         }

@@ -1,39 +1,38 @@
 import SwiftUI
 import UIKit
 
-/// Палитра и типографика, повторяющие оформление yummyani.me:
-/// тёмно-серые панели, белый текст, зелёные действия и красные акценты.
+/// OLED-палитра: чистый чёрный фон, почти чёрные панели и фирменный
+/// красный yummyani.me (#FF6666) в роли главного акцента.
 enum Theme {
-    static let background = Color(hex: 0x222222)
-    static let backgroundElevated = Color(hex: 0x292929)
-    static let surface = Color(hex: 0x2C2C2C)
-    static let surfaceRaised = Color(hex: 0x333333)
+    static let background = Color(hex: 0x000000)
+    static let backgroundElevated = Color(hex: 0x060606)
+    static let surface = Color(hex: 0x0B0B0B)
+    static let surfaceRaised = Color(hex: 0x121212)
 
-    static let textPrimary = Color(hex: 0xEEEEEE)
-    static let textSecondary = Color(hex: 0xBBBBBB)
-    static let textTertiary = Color(hex: 0x8E8E8E)
+    static let textPrimary = Color(hex: 0xF5F5F5)
+    static let textSecondary = Color(hex: 0xAFAFAF)
+    static let textTertiary = Color(hex: 0x747474)
 
-    /// Основное действие: зелёная кнопка «Войти», «Смотреть», «Применить».
-    static let accent = Color(hex: 0x3CCE7B)
-    /// Фирменный красный сайта: линии, активные пункты, ссылки, даты.
-    static let accentSecondary = Color(hex: 0xFF6666)
+    /// Фирменный красный сайта: кнопки, активные элементы, линии.
     static let brand = Color(hex: 0xFF6666)
+    static let accent = Color(hex: 0xFF6666)
+    static let accentSecondary = Color(hex: 0xFF4D4D)
 
-    static let onAccent = Color(hex: 0x10251A)
+    static let onAccent = Color(hex: 0xFFFFFF)
     static let gold = Color(hex: 0xF2B800)
     static let goldSecondary = Color(hex: 0xFF8F00)
-    static let danger = Color(hex: 0xFF6666)
+    static let danger = Color(hex: 0xFF5A5A)
     static let success = Color(hex: 0x3CCE7B)
 
-    static let stroke = Color(hex: 0x444444)
-    static let strokeStrong = Color(hex: 0x555555)
+    static let stroke = Color(hex: 0x1F1F1F)
+    static let strokeStrong = Color(hex: 0x303030)
 
-    static let cornerRadius: CGFloat = 6
-    static let posterRadius: CGFloat = 4
+    static let cornerRadius: CGFloat = 8
+    static let posterRadius: CGFloat = 6
     static let contentPadding: CGFloat = 12
 
     static let accentGradient = LinearGradient(
-        colors: [Color(hex: 0x43D786), Color(hex: 0x2FB968)],
+        colors: [Color(hex: 0xFF7373), Color(hex: 0xE04444)],
         startPoint: .top,
         endPoint: .bottom
     )
@@ -54,7 +53,7 @@ enum Theme {
         stops: [
             .init(color: .clear, location: 0.0),
             .init(color: background.opacity(0.12), location: 0.40),
-            .init(color: background.opacity(0.80), location: 0.76),
+            .init(color: background.opacity(0.82), location: 0.76),
             .init(color: background, location: 1.0)
         ],
         startPoint: .top,
@@ -146,5 +145,10 @@ extension View {
         lineLimit(2)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Мягкое красное свечение для главных действий на OLED-чёрном.
+    func accentGlow(radius: CGFloat = 16, opacity: Double = 0.32) -> some View {
+        shadow(color: Theme.brand.opacity(opacity), radius: radius, y: 4)
     }
 }
