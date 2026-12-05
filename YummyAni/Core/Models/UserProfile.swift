@@ -168,11 +168,11 @@ struct ProfileEditDraft {
                 "vk": hideVK,
                 "tg": hideTelegram,
                 "shiki": hideShikimori
-            ],
+            ] as [String: Bool],
             "notifications": [
                 "vk": notifyVK,
                 "tg": notifyTelegram
-            ]
+            ] as [String: Bool]
         ]
 
         if let birthDate {
@@ -187,7 +187,7 @@ struct ProfileEditDraft {
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.timeZone = .current
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter
     }()

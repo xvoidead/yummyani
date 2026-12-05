@@ -89,6 +89,10 @@ struct PlayerView: View {
         }
         .onChange(of: selectedVideoID) { _, _ in
             cancelAutoNext()
+            lastPosition = 0
+            lastDuration = nil
+            lastPositionVideoID = nil
+            lastProgressSave = .distantPast
             recordWatch()
         }
     }

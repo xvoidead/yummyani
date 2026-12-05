@@ -33,7 +33,7 @@ enum Formatters {
     /// Время просмотра в формате 12:34 или 1:02:34.
     static func playbackTime(_ seconds: Int?) -> String? {
         guard let seconds, seconds >= 0 else { return nil }
-        let total = max(0, Int(seconds.rounded()))
+        let total = max(0, seconds)
         let hours = total / 3600
         let minutes = (total % 3600) / 60
         let remainder = total % 60

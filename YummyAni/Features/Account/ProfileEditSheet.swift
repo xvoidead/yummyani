@@ -35,7 +35,11 @@ struct ProfileEditSheet: View {
         _nickname = State(initialValue: profile.nickname)
         _about = State(initialValue: profile.about ?? "")
         _sex = State(initialValue: profile.sex ?? 0)
-        _listsPrivacy = State(initialValue: profile.listsPrivacy ?? "public")
+        let privacy = profile.listsPrivacy ?? ""
+        let supportedPrivacy = ["public", "friends", "authed", "none"]
+        _listsPrivacy = State(
+            initialValue: supportedPrivacy.contains(privacy) ? privacy : "public"
+        )
         _hideVK = State(initialValue: profile.hidesVK)
         _hideTelegram = State(initialValue: profile.hidesTelegram)
         _hideShikimori = State(initialValue: profile.hidesShikimori)
