@@ -1,6 +1,6 @@
 import Foundation
 
-struct Anime: Decodable, Identifiable {
+struct Anime: Decodable, Identifiable, Hashable {
     let animeID: Int
     let title: String
     let animeURL: String?
@@ -132,7 +132,7 @@ struct Anime: Decodable, Identifiable {
     }
 }
 
-struct Poster: Decodable {
+struct Poster: Decodable, Hashable {
     let fullsize: String?
     let big: String?
     let small: String?
@@ -166,7 +166,7 @@ struct Poster: Decodable {
     }
 }
 
-struct Rating: Decodable {
+struct Rating: Decodable, Hashable {
     let average: Double?
     let counters: Int?
     let kpRating: Double?

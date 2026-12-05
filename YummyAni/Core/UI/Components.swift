@@ -337,18 +337,24 @@ struct AnimeListRowCard: View {
 struct FeaturedCard: View {
     let anime: Anime
     var listKind: AnimeListKind? = nil
+    var onAccentColor: ((Color) -> Void)? = nil
+
+    @State private var accentColor: Color = Theme.brand
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            RemoteImage(url: anime.poster?.largeURL)
-                .frame(height: 396)
+            RemoteImage(url: anime.poster?.largeURL) { extracted in
+                accentColor = extracted
+                onAccentColor?(extracted)
+            }
+            .frame(height: 430)
 
             LinearGradient(
                 stops: [
                     .init(color: Color.black.opacity(0.45), location: 0.0),
-                    .init(color: .clear, location: 0.28),
-                    .init(color: Theme.background.opacity(0.25), location: 0.50),
-                    .init(color: Theme.background.opacity(0.88), location: 0.82),
+                    .init(color: .clear, location: 0.25),
+                    .init(color: accentColor.opacity(0.16), location: 0.52),
+                    .init(color: Theme.background.opacity(0.84), location: 0.80),
                     .init(color: Theme.background.opacity(0.98), location: 1.0)
                 ],
                 startPoint: .top,
@@ -358,15 +364,16 @@ struct FeaturedCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center) {
                     HStack(spacing: 5) {
-                        Image(systemName: "flame.fill")
+                        Image(systemName: "sparkles")
                             .font(.system(size: 10, weight: .bold))
                         Text("В тренде")
                             .font(.app(11, weight: .bold))
                     }
                     .foregroundStyle(Color.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Theme.brand))
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(.ultraThinMaterial))
+                    .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 1))
 
                     Spacer()
 
@@ -378,21 +385,21 @@ struct FeaturedCard: View {
                 Spacer(minLength: 10)
 
                 Text(anime.title)
-                    .font(.app(23, weight: .heavy))
+                    .font(.app(24, weight: .heavy))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                    .shadow(color: .black.opacity(0.5), radius: 10, y: 3)
+                    .shadow(color: .black.opacity(0.55), radius: 12, y: 4)
 
                 HStack(spacing: 6) {
                     if let year = anime.yearText {
-                        MetaChip(text: year)
+                        cinemaMetaPill(year)
                     }
                     if let type = anime.typeName {
-                        MetaChip(text: type)
+                        cinemaMetaPill(type)
                     }
                     if let episodes = anime.episodesText {
-                        MetaChip(text: episodes)
+                        cinemaMetaPill(episodes)
                     }
                 }
 
@@ -401,42 +408,143 @@ struct FeaturedCard: View {
                         Image(systemName: "play.fill")
                             .font(.system(size: 11, weight: .bold))
                         Text("Смотреть")
-                            .font(.app(13, weight: .bold))
+                            .font(.app(13.5, weight: .bold))
                     }
                     .foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 11)
                     .background(Capsule().fill(Theme.accentGradient))
-                    .accentGlow(radius: 14, intensity: 0.34)
+                    .accentGlow(radius: 16, intensity: 0.35)
 
                     if let listKind {
                         HStack(spacing: 5) {
                             Image(systemName: listKind.icon)
                                 .font(.system(size: 11, weight: .semibold))
                             Text(listKind.title)
-                                .font(.app(11.5, weight: .semibold))
+                                .font(.app(12, weight: .semibold))
                         }
                         .foregroundStyle(Theme.textPrimary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .background(Capsule().fill(Color.white.opacity(0.14)))
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 10)
+                        .background(Capsule().fill(.ultraThinMaterial))
+                        .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
                     } else if let genre = anime.genres?.first?.title {
                         Text(genre)
-                            .font(.app(12, weight: .medium))
+                            .font(.app(12, weight: .semibold))
                             .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)
                     }
                 }
             }
-            .padding(16)
+            .padding(18)
         }
-        .frame(height: 396)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .frame(height: 430)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.24), Color.white.opacity(0.06)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
+        }
+        .shadow(color: accentColor.opacity(0.22), radius: 26, y: 10)
+        .contentShape(Rectangle())
+    }
+
+    private func cinemaMetaPill(_ text: String) -> some View {
+        Text(text)
+            .font(.app(11, weight: .semibold))
+            .foregroundStyle(Color.white.opacity(0.92))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(Color.black.opacity(0.45)))
+            .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 1))
+    }
+}
+
+/// Широкая карточка Apple TV+ для онгоингов на Главной.
+struct CinemaWideCard: View {
+    let anime: Anime
+    var listKind: AnimeListKind? = nil
+    var isFavorite = false
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            RemoteImage(url: anime.poster?.largeURL ?? anime.poster?.cardURL)
+                .frame(width: 236, height: 142)
+                .blur(radius: 16)
+                .scaleEffect(1.2)
+                .overlay(Color.black.opacity(0.45))
+
+            LinearGradient(
+                colors: [Color.clear, Color.black.opacity(0.85)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            HStack(alignment: .bottom, spacing: 11) {
+                RemoteImage(url: anime.poster?.cardURL)
+                    .frame(width: 68, height: 98)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    if let episodes = anime.episodesText {
+                        Text(episodes)
+                            .font(.app(10.5, weight: .bold))
+                            .foregroundStyle(Theme.brand)
+                            .lineLimit(1)
+                    }
+
+                    Text(anime.title)
+                        .font(.app(13, weight: .bold))
+                        .foregroundStyle(Color.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+
+                    HStack(spacing: 6) {
+                        if let rating = anime.ratingText {
+                            HStack(spacing: 3) {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(Theme.gold)
+                                Text(rating)
+                                    .font(.app(10.5, weight: .bold))
+                                    .foregroundStyle(Color.white.opacity(0.9))
+                            }
+                        }
+
+                        if let listKind {
+                            Image(systemName: listKind.icon)
+                                .font(.system(size: 10))
+                                .foregroundStyle(Theme.brand)
+                        }
+
+                        if isFavorite {
+                            Image(systemName: "heart.fill")
+                                .font(.system(size: 10))
+                                .foregroundStyle(Theme.brand)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+        }
+        .frame(width: 236, height: 142)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(Theme.strokeStrong, lineWidth: 1)
-        }
-        .contentShape(Rectangle())
+        )
     }
 }
 
@@ -689,7 +797,9 @@ struct SiteTopBar: View {
         .padding(.horizontal, Theme.contentPadding)
         .padding(.vertical, 10)
         .background(
-            Theme.background.opacity(0.95)
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color.black.opacity(0.52))
                 .overlay(alignment: .bottom) {
                     Rectangle()
                         .fill(Theme.stroke)

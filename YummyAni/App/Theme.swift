@@ -28,10 +28,11 @@ enum Theme {
     static let stroke = Color.white.opacity(0.08)
     static let strokeStrong = Color.white.opacity(0.16)
 
-    static let cornerRadius: CGFloat = 12
-    static let cardRadius: CGFloat = 12
-    static let posterRadius: CGFloat = 10
+    static let cornerRadius: CGFloat = 14
+    static let cardRadius: CGFloat = 14
+    static let posterRadius: CGFloat = 12
     static let contentPadding: CGFloat = 16
+    static let tabBarClearance: CGFloat = 96
 
     static let accentGradient = LinearGradient(
         colors: [Color(hex: 0xFF7575), Color(hex: 0xE64545)],
@@ -140,6 +141,28 @@ extension View {
         .overlay(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .stroke(Theme.stroke, lineWidth: 1)
+        )
+    }
+
+    func glassCard(cornerRadius: CGFloat = Theme.cardRadius) -> some View {
+        background(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(Color.black.opacity(0.45))
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.18), Color.white.opacity(0.05)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
         )
     }
 

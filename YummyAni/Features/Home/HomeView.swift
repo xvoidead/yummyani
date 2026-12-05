@@ -5,87 +5,101 @@ struct HomeView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var navigation: AppNavigation
     @StateObject private var viewModel = HomeViewModel()
+    @State private var heroIndex = 0
+    @State private var heroColors: [Int: Color] = [:]
 
     let onAccountTap: () -> Void
     let onSearchTap: () -> Void
 
+    private var activeHeroAccent: Color {
+        guard heroItems.indices.contains(heroIndex) else { return Theme.brand }
+        return heroColors[heroItems[heroIndex].id] ?? Theme.brand
+    }
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigation.homePath) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 26) {
-                    if viewModel.isLoading && viewModel.trending.isEmpty {
-                        HomeSkeleton()
-                    } else if let message = viewModel.errorMessage, viewModel.trending.isEmpty {
-                        ErrorStateView(message: message) {
-                            Task { await viewModel.refresh() }
-                        }
-                        .padding(.top, 40)
-                    } else {
-                        if !heroItems.isEmpty {
-                            heroCarousel
-                        }
+                ZStack(alignment: .top) {
+                    RadialGradient(
+                        colors: [activeHeroAccent.opacity(0.28), Color.clear],
+                        center: .top,
+                        startRadius: 20,
+                        endRadius: 420
+                    )
+                    .frame(height: 460)
+                    .allowsHitTesting(false)
+                    .animation(.easeInOut(duration: 0.45), value: activeHeroAccent)
 
-                        if !library.continueWatching.isEmpty {
-                            VStack(alignment: .leading, spacing: 12) {
-                                SectionHeader(
-                                    title: "Продолжить просмотр",
-                                    subtitle: "Вы остановились здесь",
-                                    actionTitle: "Все"
-                                ) {
-                                    navigation.selectedTab = 3
-                                }
+                    LazyVStack(alignment: .leading, spacing: 26) {
+                        if viewModel.isLoading && viewModel.trending.isEmpty {
+                            HomeSkeleton()
+                        } else if let message = viewModel.errorMessage, viewModel.trending.isEmpty {
+                            ErrorStateView(message: message) {
+                                Task { await viewModel.refresh() }
+                            }
+                            .padding(.top, 40)
+                        } else {
+                            if !heroItems.isEmpty {
+                                heroCarousel
+                            }
 
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    LazyHStack(spacing: 10) {
-                                        ForEach(library.continueWatching) { entry in
-                                            NavigationLink {
-                                                AnimeDetailLoaderView(
-                                                    animeID: entry.animeID,
-                                                    title: entry.title
-                                                )
-                                            } label: {
-                                                ContinueWatchingCard(entry: entry)
-                                            }
-                                            .buttonStyle(.plain)
-                                        }
+                            if !library.continueWatching.isEmpty {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    SectionHeader(
+                                        title: "Продолжить просмотр",
+                                        subtitle: "Вы остановились здесь",
+                                        actionTitle: "Все"
+                                    ) {
+                                        navigation.selectedTab = 3
                                     }
-                                    .padding(.horizontal, Theme.contentPadding)
+
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        LazyHStack(spacing: 10) {
+                                            ForEach(library.continueWatching) { entry in
+                                                NavigationLink(value: AppRoute.animeID(id: entry.animeID, title: entry.title)) {
+                                                    ContinueWatchingCard(entry: entry)
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                        }
+                                        .padding(.horizontal, Theme.contentPadding)
+                                    }
                                 }
+                            }
+
+                            if !viewModel.trending.isEmpty {
+                                AnimeHorizontalRow(
+                                    title: "В тренде",
+                                    subtitle: "Лучшие оценки пользователей",
+                                    actionTitle: "Каталог",
+                                    action: { navigation.selectedTab = 1 },
+                                    anime: viewModel.trending
+                                )
+                            }
+
+                            if !viewModel.ongoing.isEmpty {
+                                OngoingWideRow(
+                                    title: "Сейчас выходят",
+                                    subtitle: "Свежие онгоинги",
+                                    actionTitle: "График",
+                                    action: { navigation.selectedTab = 2 },
+                                    anime: viewModel.ongoing
+                                )
+                            }
+
+                            if !viewModel.fresh.isEmpty {
+                                AnimeHorizontalRow(
+                                    title: "Новинки \(Calendar.current.component(.year, from: Date()))",
+                                    subtitle: "Свежие релизы",
+                                    anime: viewModel.fresh
+                                )
                             }
                         }
 
-                        if !viewModel.trending.isEmpty {
-                            AnimeHorizontalRow(
-                                title: "В тренде",
-                                subtitle: "Лучшие оценки пользователей",
-                                actionTitle: "Каталог",
-                                action: { navigation.selectedTab = 1 },
-                                anime: viewModel.trending
-                            )
-                        }
-
-                        if !viewModel.ongoing.isEmpty {
-                            AnimeHorizontalRow(
-                                title: "Онгоинги",
-                                subtitle: "Выходят прямо сейчас",
-                                actionTitle: "График",
-                                action: { navigation.selectedTab = 2 },
-                                anime: viewModel.ongoing
-                            )
-                        }
-
-                        if !viewModel.fresh.isEmpty {
-                            AnimeHorizontalRow(
-                                title: "Новинки \(Calendar.current.component(.year, from: Date()))",
-                                subtitle: "Свежие релизы",
-                                anime: viewModel.fresh
-                            )
-                        }
+                        HomeFooter()
                     }
-
-                    HomeFooter()
+                    .padding(.bottom, Theme.tabBarClearance)
                 }
-                .padding(.bottom, 28)
             }
             .background(Theme.background.ignoresSafeArea())
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -95,6 +109,15 @@ struct HomeView: View {
                 )
             }
             .toolbar(.hidden, for: .navigationBar)
+            .toolbar(.hidden, for: .tabBar)
+            .navigationDestination(for: AppRoute.self) { route in
+                switch route {
+                case .anime(let anime):
+                    AnimeDetailView(anime: anime)
+                case .animeID(let id, let title):
+                    AnimeDetailLoaderView(animeID: id, title: title)
+                }
+            }
             .refreshable {
                 await viewModel.refresh()
             }
@@ -112,14 +135,15 @@ struct HomeView: View {
     }
 
     private var heroCarousel: some View {
-        TabView {
-            ForEach(heroItems) { item in
-                NavigationLink {
-                    AnimeDetailView(anime: item)
-                } label: {
+        TabView(selection: $heroIndex) {
+            ForEach(Array(heroItems.enumerated()), id: \.element.id) { index, item in
+                NavigationLink(value: AppRoute.anime(item)) {
                     FeaturedCard(
                         anime: item,
-                        listKind: library.listKind(for: item.id)
+                        listKind: library.listKind(for: item.id),
+                        onAccentColor: { color in
+                            heroColors[item.id] = color
+                        }
                     )
                     .padding(.horizontal, Theme.contentPadding)
                 }
@@ -127,10 +151,11 @@ struct HomeView: View {
                 .contextMenu {
                     AnimeLibraryContextMenu(anime: item)
                 }
+                .tag(index)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: heroItems.count > 1 ? .automatic : .never))
-        .frame(height: 418)
+        .frame(height: 454)
         .padding(.top, 10)
     }
 }
@@ -154,11 +179,9 @@ private struct AnimeHorizontalRow: View {
             )
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 10) {
+                LazyHStack(alignment: .top, spacing: 11) {
                     ForEach(anime) { item in
-                        NavigationLink {
-                            AnimeDetailView(anime: item)
-                        } label: {
+                        NavigationLink(value: AppRoute.anime(item)) {
                             AnimePosterCard(
                                 anime: item,
                                 width: 128,
@@ -178,12 +201,52 @@ private struct AnimeHorizontalRow: View {
     }
 }
 
+private struct OngoingWideRow: View {
+    @EnvironmentObject private var library: LibraryStore
+
+    let title: String
+    let subtitle: String?
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+    let anime: [Anime]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(
+                title: title,
+                subtitle: subtitle,
+                actionTitle: actionTitle,
+                action: action
+            )
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 12) {
+                    ForEach(anime) { item in
+                        NavigationLink(value: AppRoute.anime(item)) {
+                            CinemaWideCard(
+                                anime: item,
+                                listKind: library.listKind(for: item.id),
+                                isFavorite: library.isFavorite(item.id)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            AnimeLibraryContextMenu(anime: item)
+                        }
+                    }
+                }
+                .padding(.horizontal, Theme.contentPadding)
+            }
+        }
+    }
+}
+
 private struct HomeSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(Theme.surface)
-                .frame(height: 396)
+                .frame(height: 430)
                 .padding(.horizontal, Theme.contentPadding)
                 .padding(.top, 10)
 
@@ -195,7 +258,7 @@ private struct HomeSkeleton: View {
                         .padding(.horizontal, Theme.contentPadding)
 
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 11) {
                             ForEach(0..<4, id: \.self) { _ in
                                 PosterSkeleton()
                                     .frame(width: 128)

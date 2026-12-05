@@ -2,21 +2,31 @@ import Foundation
 import SwiftUI
 
 struct ScheduleView: View {
+    @EnvironmentObject private var navigation: AppNavigation
     @StateObject private var viewModel = ScheduleViewModel()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigation.schedulePath) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     dateStrip
                     content
                 }
                 .padding(.top, 8)
-                .padding(.bottom, 28)
+                .padding(.bottom, Theme.tabBarClearance)
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Расписание")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar(.hidden, for: .tabBar)
+            .navigationDestination(for: AppRoute.self) { route in
+                switch route {
+                case .anime(let anime):
+                    AnimeDetailView(anime: anime)
+                case .animeID(let id, let title):
+                    AnimeDetailLoaderView(animeID: id, title: title)
+                }
+            }
             .refreshable {
                 await viewModel.refresh()
             }
@@ -66,16 +76,20 @@ struct ScheduleView: View {
                         .foregroundStyle(isSelected ? Color.white.opacity(0.85) : Theme.textTertiary)
                 }
             }
-            .frame(width: 56, height: 74)
+            .frame(width: 56, height: 76)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isSelected ? Theme.accentGradient : LinearGradient(colors: [Theme.surface, Theme.surface], startPoint: .top, endPoint: .bottom))
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? Theme.accentGradient
+                            : LinearGradient(colors: [Theme.surface, Theme.surface], startPoint: .top, endPoint: .bottom)
+                    )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(isSelected ? Color.clear : Theme.stroke, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(isSelected ? Color.white.opacity(0.22) : Theme.stroke, lineWidth: 1)
             )
-            .shadow(color: isSelected ? Theme.brand.opacity(0.28) : Color.clear, radius: 10, y: 4)
+            .shadow(color: isSelected ? Theme.brand.opacity(0.32) : Color.clear, radius: 12, y: 4)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(Formatters.weekday(date)), \(Formatters.dayMonth(date))")
@@ -122,9 +136,7 @@ struct ScheduleView: View {
             } else {
                 LazyVStack(spacing: 10) {
                     ForEach(items) { item in
-                        NavigationLink {
-                            AnimeDetailLoaderView(animeID: item.animeID, title: item.title)
-                        } label: {
+                        NavigationLink(value: AppRoute.animeID(id: item.animeID, title: item.title)) {
                             ScheduleRow(item: item)
                         }
                         .buttonStyle(.plain)
@@ -172,16 +184,16 @@ private struct ScheduleRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             RemoteImage(url: item.poster?.thumbnailURL)
-                .frame(width: 60, height: 86)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .frame(width: 62, height: 88)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .stroke(Theme.stroke, lineWidth: 1)
                 )
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title)
-                    .font(.app(13.5, weight: .bold))
+                    .font(.app(14, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -208,7 +220,7 @@ private struct ScheduleRow: View {
                     Text(time)
                         .font(.app(12, weight: .bold))
                         .foregroundStyle(Theme.textPrimary)
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(Capsule().fill(Theme.surfaceRaised))
                         .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
@@ -220,8 +232,8 @@ private struct ScheduleRow: View {
                     .padding(.top, 2)
             }
         }
-        .padding(10)
+        .padding(11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCard()
+        .surfaceCard(cornerRadius: 14)
     }
 }

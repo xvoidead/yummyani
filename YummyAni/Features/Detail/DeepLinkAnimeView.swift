@@ -33,6 +33,14 @@ struct DeepLinkAnimeView: View {
                     }
                 }
                 .navigationBarBackButtonHidden(true)
+                .navigationDestination(for: AppRoute.self) { route in
+                    switch route {
+                    case .anime(let anime):
+                        AnimeDetailView(anime: anime)
+                    case .animeID(let id, let title):
+                        AnimeDetailLoaderView(animeID: id, title: title)
+                    }
+                }
         }
         .preferredColorScheme(.dark)
     }

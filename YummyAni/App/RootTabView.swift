@@ -8,7 +8,8 @@ struct RootTabView: View {
     @State private var showAccount = false
 
     var body: some View {
-        TabView(selection: $navigation.selectedTab) {
+        ZStack(alignment: .bottom) {
+            TabView(selection: $navigation.selectedTab) {
             HomeView(
                 onAccountTap: { showAccount = true },
                 onSearchTap: { navigation.openCatalogSearch() }
@@ -35,7 +36,18 @@ struct RootTabView: View {
                     Label("Моё", systemImage: "bookmark.fill")
                 }
                 .tag(3)
+            }
+
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                if !navigation.isTabBarHidden {
+                    FloatingTabBar()
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .ignoresSafeArea(.keyboard, edges: .bottom)
         }
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: navigation.isTabBarHidden)
         .sheet(isPresented: $showAccount) {
             AccountSheet()
         }

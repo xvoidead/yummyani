@@ -10,6 +10,7 @@ struct AnimeDetailView: View {
     @StateObject private var viewModel: AnimeDetailViewModel
     @State private var descriptionExpanded = false
     @State private var playbackRequest: PlaybackRequest?
+    @State private var ambientColor: Color = Theme.brand
 
     init(anime: Anime) {
         _viewModel = StateObject(wrappedValue: AnimeDetailViewModel(anime: anime))
@@ -57,6 +58,7 @@ struct AnimeDetailView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -119,18 +121,22 @@ struct AnimeDetailView: View {
 
     private var hero: some View {
         ZStack(alignment: .bottom) {
-            RemoteImage(url: anime.poster?.largeURL)
-                .frame(height: 440)
-                .blur(radius: 28)
-                .scaleEffect(1.25)
-                .overlay(Color.black.opacity(0.42))
+            RemoteImage(url: anime.poster?.largeURL) { extracted in
+                withAnimation(.easeInOut(duration: 0.45)) {
+                    ambientColor = extracted
+                }
+            }
+            .frame(height: 456)
+            .blur(radius: 34)
+            .scaleEffect(1.28)
+            .overlay(Color.black.opacity(0.38))
 
             LinearGradient(
                 stops: [
-                    .init(color: Color.black.opacity(0.55), location: 0.0),
-                    .init(color: .clear, location: 0.28),
-                    .init(color: Theme.background.opacity(0.55), location: 0.62),
-                    .init(color: Theme.background.opacity(0.92), location: 0.86),
+                    .init(color: Color.black.opacity(0.50), location: 0.0),
+                    .init(color: ambientColor.opacity(0.18), location: 0.34),
+                    .init(color: Theme.background.opacity(0.58), location: 0.64),
+                    .init(color: Theme.background.opacity(0.94), location: 0.88),
                     .init(color: Theme.background, location: 1.0)
                 ],
                 startPoint: .top,
@@ -139,13 +145,13 @@ struct AnimeDetailView: View {
 
             HStack(alignment: .bottom, spacing: 16) {
                 RemoteImage(url: anime.poster?.largeURL)
-                    .frame(width: 114, height: 170)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous))
+                    .frame(width: 118, height: 176)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: Theme.posterRadius, style: .continuous)
-                            .stroke(Color.white.opacity(0.16), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(Color.white.opacity(0.20), lineWidth: 1)
                     )
-                    .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
+                    .shadow(color: ambientColor.opacity(0.45), radius: 22, y: 10)
 
                 VStack(alignment: .leading, spacing: 7) {
                     if let status = anime.statusText, let alias = anime.animeStatus?.alias {
@@ -205,7 +211,7 @@ struct AnimeDetailView: View {
             .padding(.horizontal, Theme.contentPadding)
             .padding(.bottom, 16)
         }
-        .frame(height: 440)
+        .frame(height: 456)
         .frame(maxWidth: .infinity)
         .clipped()
     }
@@ -819,9 +825,7 @@ struct AnimeDetailView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 10) {
                         ForEach(viewModel.recommendations.prefix(12)) { item in
-                            NavigationLink {
-                                AnimeDetailView(anime: item)
-                            } label: {
+                            NavigationLink(value: AppRoute.anime(item)) {
                                 AnimePosterCard(
                                     anime: item,
                                     width: 126,

@@ -62,21 +62,23 @@ private enum LibrarySort: String, CaseIterable, Identifiable {
 struct LibraryView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var account: AccountStore
+    @EnvironmentObject private var navigation: AppNavigation
     @State private var selectedTab: LibraryTab = .lists
     @State private var selectedFilter: LibraryFilter = .all
     @State private var selectedSort: LibrarySort = .added
     @State private var searchText = ""
     @State private var showClearConfirmation = false
+    @State private var isSyncingNow = false
 
     let onAccountTap: () -> Void
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigation.libraryPath) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    accountHeader
+                VStack(alignment: .leading, spacing: 16) {
+                    profileHubCard
                         .padding(.horizontal, Theme.contentPadding)
 
                     segmentedControl
@@ -94,11 +96,20 @@ struct LibraryView: View {
                     aboutSection
                 }
                 .padding(.top, 8)
-                .padding(.bottom, 24)
+                .padding(.bottom, Theme.tabBarClearance)
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Моё")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar(.hidden, for: .tabBar)
+            .navigationDestination(for: AppRoute.self) { route in
+                switch route {
+                case .anime(let anime):
+                    AnimeDetailView(anime: anime)
+                case .animeID(let id, let title):
+                    AnimeDetailLoaderView(animeID: id, title: title)
+                }
+            }
             .refreshable {
                 await refresh()
             }
@@ -154,81 +165,183 @@ struct LibraryView: View {
         }
     }
 
-    // MARK: - Account header
+    // MARK: - Profile Hub
 
-    private var accountHeader: some View {
-        HStack(spacing: 12) {
-            if let profile = account.profile {
-                Group {
-                    if let avatar = account.avatarDisplayURL {
-                        RemoteImage(url: avatar)
-                    } else {
-                        ZStack {
-                            Theme.surfaceRaised
-                            Text(profile.initials)
-                                .font(.app(16, weight: .bold))
-                                .foregroundStyle(Theme.textPrimary)
+    private var totalWatchedEpisodesCount: Int {
+        library.watchedEpisodes.values.reduce(0) { $0 + $1.count }
+    }
+
+    private var profileHubCard: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 12) {
+                if let profile = account.profile {
+                    Group {
+                        if let avatar = account.avatarDisplayURL {
+                            RemoteImage(url: avatar)
+                        } else {
+                            ZStack {
+                                Theme.surfaceRaised
+                                Text(profile.initials)
+                                    .font(.app(18, weight: .bold))
+                                    .foregroundStyle(Theme.textPrimary)
+                            }
                         }
                     }
-                }
-                .frame(width: 48, height: 48)
-                .clipShape(Circle())
-                .overlay(Circle().stroke(Theme.brand, lineWidth: 1.5))
-            } else {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: 28))
-                    .foregroundStyle(Theme.textTertiary)
-                    .frame(width: 48, height: 48)
-                    .background(Circle().fill(Theme.surfaceRaised))
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(account.profile?.nickname ?? (account.isRestoring ? "Восстановление…" : "Гость"))
-                    .font(.app(16, weight: .bold))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-
-                if let profile = account.profile {
-                    Text(profile.roleText ?? "Аккаунт yummyani.me")
-                        .font(.app(11.5, weight: .medium))
-                        .foregroundStyle(Theme.textTertiary)
-                        .lineLimit(1)
+                    .frame(width: 56, height: 56)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(Theme.brand, lineWidth: 2))
                 } else {
-                    Text("Войдите для синхронизации списков и истории")
-                        .font(.app(11.5, weight: .regular))
+                    Image(systemName: "person.crop.circle.fill")
+                        .font(.system(size: 32))
                         .foregroundStyle(Theme.textTertiary)
-                        .lineLimit(2)
+                        .frame(width: 56, height: 56)
+                        .background(Circle().fill(Theme.surfaceRaised))
                 }
-            }
 
-            Spacer(minLength: 4)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(account.profile?.nickname ?? (account.isRestoring ? "Восстановление…" : "Гость"))
+                            .font(.app(17, weight: .bold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(1)
 
-            Button(action: onAccountTap) {
-                HStack(spacing: 5) {
-                    if account.isRestoring && account.profile == nil {
-                        ProgressView()
-                            .tint(Theme.accent)
+                        if let role = account.profile?.roleText {
+                            Text(role)
+                                .font(.app(9.5, weight: .bold))
+                                .foregroundStyle(Color.white)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Theme.brand))
+                        }
                     }
-                    Text(account.profile == nil ? "Войти" : "Профиль")
-                        .font(.app(12, weight: .bold))
+
+                    if let profile = account.profile {
+                        Text(profile.registeredText.map { "На сайте с \($0)" } ?? "ID \(profile.id)")
+                            .font(.app(11.5, weight: .regular))
+                            .foregroundStyle(Theme.textTertiary)
+                            .lineLimit(1)
+                    } else {
+                        Text("Войдите, чтобы синхронизировать списки и серии")
+                            .font(.app(11.5, weight: .regular))
+                            .foregroundStyle(Theme.textTertiary)
+                            .lineLimit(2)
+                    }
                 }
-                .foregroundStyle(account.profile == nil ? Theme.onAccent : Theme.textPrimary)
-                .padding(.horizontal, 14)
-                .frame(height: 34)
-                .background(
-                    Capsule()
-                        .fill(account.profile == nil ? Theme.accentGradient : LinearGradient(colors: [Theme.surfaceRaised, Theme.surfaceRaised], startPoint: .top, endPoint: .bottom))
-                )
-                .overlay(
-                    Capsule()
-                        .stroke(account.profile == nil ? Color.clear : Theme.strokeStrong, lineWidth: 1)
-                )
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 8) {
+                    if account.profile != nil {
+                        Button {
+                            Task {
+                                isSyncingNow = true
+                                await refresh()
+                                isSyncingNow = false
+                            }
+                        } label: {
+                            Group {
+                                if isSyncingNow {
+                                    ProgressView()
+                                        .tint(Theme.brand)
+                                        .scaleEffect(0.8)
+                                } else {
+                                    Image(systemName: "arrow.triangle.2.circlepath")
+                                        .font(.system(size: 13, weight: .bold))
+                                }
+                            }
+                            .foregroundStyle(library.pendingSyncCount > 0 ? Theme.brand : Theme.textPrimary)
+                            .frame(width: 36, height: 36)
+                            .background(Circle().fill(Theme.surfaceRaised))
+                            .overlay(Circle().stroke(Theme.stroke, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Синхронизировать")
+                    }
+
+                    Button(action: onAccountTap) {
+                        HStack(spacing: 5) {
+                            if account.isRestoring && account.profile == nil {
+                                ProgressView()
+                                    .tint(Theme.onAccent)
+                            }
+                            Text(account.profile == nil ? "Войти" : "Профиль")
+                                .font(.app(12, weight: .bold))
+                        }
+                        .foregroundStyle(account.profile == nil ? Theme.onAccent : Theme.textPrimary)
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
+                        .background(
+                            Capsule()
+                                .fill(
+                                    account.profile == nil
+                                        ? Theme.accentGradient
+                                        : LinearGradient(colors: [Theme.surfaceRaised, Theme.surfaceRaised], startPoint: .top, endPoint: .bottom)
+                                )
+                        )
+                        .overlay(
+                            Capsule()
+                                .stroke(account.profile == nil ? Color.clear : Theme.strokeStrong, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .buttonStyle(.plain)
+
+            HStack(spacing: 0) {
+                hubStat(value: "\(library.items.count)", title: "В списках")
+                dividerLine
+                hubStat(value: "\(totalWatchedEpisodesCount)", title: "Серий")
+                dividerLine
+                hubStat(value: "\(library.favorites.count)", title: "Любимое")
+                dividerLine
+                hubStat(value: "\(library.history.count)", title: "История")
+            }
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.black.opacity(0.32))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Theme.stroke, lineWidth: 1)
+            )
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCard(cornerRadius: 14)
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Theme.surface)
+                LinearGradient(
+                    colors: [Theme.brand.opacity(0.14), Color.clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Theme.strokeStrong, lineWidth: 1)
+        )
+    }
+
+    private var dividerLine: some View {
+        Rectangle()
+            .fill(Theme.stroke)
+            .frame(width: 1, height: 28)
+    }
+
+    private func hubStat(value: String, title: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.app(16, weight: .bold))
+                .foregroundStyle(Theme.textPrimary)
+            Text(title)
+                .font(.app(10, weight: .medium))
+                .foregroundStyle(Theme.textTertiary)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Segmented control
@@ -292,9 +405,7 @@ struct LibraryView: View {
             } else {
                 LazyVStack(spacing: 8) {
                     ForEach(library.history) { entry in
-                        NavigationLink {
-                            AnimeDetailLoaderView(animeID: entry.animeID, title: entry.title)
-                        } label: {
+                        NavigationLink(value: AppRoute.animeID(id: entry.animeID, title: entry.title)) {
                             HistoryRow(entry: entry)
                         }
                         .buttonStyle(.plain)
@@ -342,11 +453,9 @@ struct LibraryView: View {
             )
             .padding(.top, 10)
         } else {
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
                 ForEach(displayed) { item in
-                    NavigationLink {
-                        AnimeDetailLoaderView(animeID: item.id, title: item.title)
-                    } label: {
+                    NavigationLink(value: AppRoute.animeID(id: item.id, title: item.title)) {
                         StoredAnimeCard(
                             item: item,
                             showListBadge: selectedFilter == .all || selectedFilter == .favorites

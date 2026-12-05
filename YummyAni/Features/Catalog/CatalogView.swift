@@ -17,7 +17,7 @@ struct CatalogView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigation.catalogPath) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if isSearchActive && viewModel.searchText.isEmpty && !viewModel.recentSearches.isEmpty {
@@ -33,11 +33,20 @@ struct CatalogView: View {
                     content
                 }
                 .padding(.top, 6)
-                .padding(.bottom, 28)
+                .padding(.bottom, Theme.tabBarClearance)
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Каталог")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar(.hidden, for: .tabBar)
+            .navigationDestination(for: AppRoute.self) { route in
+                switch route {
+                case .anime(let anime):
+                    AnimeDetailView(anime: anime)
+                case .animeID(let id, let title):
+                    AnimeDetailLoaderView(animeID: id, title: title)
+                }
+            }
             .searchable(
                 text: $viewModel.searchText,
                 isPresented: $isSearchActive,
@@ -369,9 +378,7 @@ struct CatalogView: View {
             if viewModel.viewMode == .grid {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
                     ForEach(items) { anime in
-                        NavigationLink {
-                            AnimeDetailView(anime: anime)
-                        } label: {
+                        NavigationLink(value: AppRoute.anime(anime)) {
                             AnimePosterCard(
                                 anime: anime,
                                 listKind: library.listKind(for: anime.id),
@@ -392,9 +399,7 @@ struct CatalogView: View {
             } else {
                 LazyVStack(spacing: 10) {
                     ForEach(items) { anime in
-                        NavigationLink {
-                            AnimeDetailView(anime: anime)
-                        } label: {
+                        NavigationLink(value: AppRoute.anime(anime)) {
                             AnimeListRowCard(
                                 anime: anime,
                                 listKind: library.listKind(for: anime.id),
