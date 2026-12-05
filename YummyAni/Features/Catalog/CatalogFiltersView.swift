@@ -196,7 +196,7 @@ struct CatalogFiltersView: View {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(Theme.accentGradient)
                     )
-                    .accentGlow(radius: 14, opacity: 0.3)
+                    .accentGlow(radius: 14, intensity: 0.3)
             }
             .buttonStyle(.plain)
         }

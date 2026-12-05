@@ -168,7 +168,7 @@ struct FilterChip: View {
                 )
         }
         .buttonStyle(.plain)
-        .shadow(color: isSelected ? Theme.brand.opacity(0.34) : .clear, radius: 10, y: 3)
+        .shadow(color: isSelected ? Theme.brand.opacity(0.34) : Color.clear, radius: 10, y: 3)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -311,7 +311,7 @@ struct FeaturedCard: View {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(Theme.accentGradient)
                     )
-                    .accentGlow(radius: 14, opacity: 0.34)
+                    .accentGlow(radius: 14, intensity: 0.34)
 
                     if let genre = anime.genres?.first?.title {
                         Text(genre.uppercased())
@@ -408,7 +408,7 @@ struct ErrorStateView: View {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(Theme.accent)
                     )
-                    .accentGlow(radius: 10, opacity: 0.26)
+                    .accentGlow(radius: 10, intensity: 0.26)
             }
             .buttonStyle(.plain)
             .padding(.top, 4)
@@ -625,7 +625,7 @@ struct SiteTopBar: View {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(Theme.accentGradient)
                 )
-                .accentGlow(radius: 10, opacity: 0.3)
+                .accentGlow(radius: 10, intensity: 0.3)
         }
     }
 }

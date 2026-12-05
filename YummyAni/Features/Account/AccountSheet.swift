@@ -153,7 +153,7 @@ struct AccountSheet: View {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(Theme.accentGradient)
                 )
-                .accentGlow(radius: 14, opacity: 0.3)
+                .accentGlow(radius: 14, intensity: 0.3)
             }
             .buttonStyle(.plain)
             .disabled(account.isLoggingIn || login.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty)
@@ -171,7 +171,7 @@ struct AccountSheet: View {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .fill(Theme.accent)
                         )
-                        .accentGlow(radius: 10, opacity: 0.18)
+                        .accentGlow(radius: 10, intensity: 0.18)
                 }
 
                 Link(destination: AppConfiguration.siteBaseURL.appendingPathComponent("login/reset-password")) {

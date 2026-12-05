@@ -148,7 +148,7 @@ extension View {
     }
 
     /// Мягкое красное свечение для главных действий на OLED-чёрном.
-    func accentGlow(radius: CGFloat = 16, opacity: Double = 0.32) -> some View {
-        shadow(color: Theme.brand.opacity(opacity), radius: radius, y: 4)
+    func accentGlow(radius: CGFloat = 16, intensity: Double = 0.32) -> some View {
+        shadow(color: Theme.brand.opacity(intensity), radius: radius, y: 4)
     }
 }
