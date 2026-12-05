@@ -45,19 +45,22 @@ final class AnimeDetailViewModel: ObservableObject {
         return nil
     }
 
-    func loadIfNeeded() async {
+    func loadIfNeeded(preferredVideoID: Int? = nil) async {
         guard !didLoad else { return }
         didLoad = true
-        await loadDetails()
-        await loadVideos()
-        await loadRecommendations()
+        await loadAll(preferredVideoID: preferredVideoID)
     }
 
-    func refresh() async {
+    func refresh(preferredVideoID: Int? = nil) async {
         didLoad = true
-        await loadDetails()
-        await loadVideos()
-        await loadRecommendations()
+        await loadAll(preferredVideoID: preferredVideoID)
+    }
+
+    private func loadAll(preferredVideoID: Int?) async {
+        async let details: Void = loadDetails()
+        async let videosTask: Void = loadVideos(preferredVideoID: preferredVideoID)
+        async let recs: Void = loadRecommendations()
+        _ = await (details, videosTask, recs)
     }
 
     func retryVideos() async {
@@ -77,14 +80,20 @@ final class AnimeDetailViewModel: ObservableObject {
         isLoadingDetails = false
     }
 
-    func loadVideos() async {
+    func loadVideos(preferredVideoID: Int? = nil) async {
         isLoadingVideos = true
         videosError = nil
         do {
             let loaded = try await APIClient.shared.videos(animeID: anime.id)
             videos = loaded
-            if selectedGroupID == nil || !VideoGrouping.groups(from: loaded).contains(where: { $0.id == selectedGroupID }) {
-                selectedGroupID = VideoGrouping.groups(from: loaded).first?.id
+            let grouped = VideoGrouping.groups(from: loaded)
+            if selectedGroupID == nil || !grouped.contains(where: { $0.id == selectedGroupID }) {
+                if let preferredVideoID,
+                   let preferredGroup = VideoGrouping.group(containing: preferredVideoID, in: grouped) {
+                    selectedGroupID = preferredGroup.id
+                } else {
+                    selectedGroupID = grouped.first?.id
+                }
             }
         } catch is CancellationError {
             // Ничего не показываем: экран могли просто закрыть.

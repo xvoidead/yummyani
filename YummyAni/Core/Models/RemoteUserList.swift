@@ -26,6 +26,11 @@ struct RemoteUserListEntry: Decodable {
         user?.list?.isFavorite == true
     }
 
+    var listKind: AnimeListKind? {
+        guard let id = user?.list?.list?.id else { return nil }
+        return AnimeListKind(rawValue: id)
+    }
+
     var storedAnime: StoredAnime {
         StoredAnime(
             id: animeID,
@@ -34,7 +39,9 @@ struct RemoteUserListEntry: Decodable {
             posterURL: poster?.cardURL?.absoluteString,
             year: year,
             typeName: type?.shortName ?? type?.name,
-            rating: rating
+            rating: rating,
+            list: listKind,
+            isFavorite: isFavorite
         )
     }
 }
@@ -45,8 +52,16 @@ struct RemoteUserListMark: Decodable {
 
 struct RemoteUserListState: Decodable {
     let isFavorite: Bool?
+    let list: RemoteUserListDescriptor?
 
     enum CodingKeys: String, CodingKey {
         case isFavorite = "is_fav"
+        case list
     }
+}
+
+struct RemoteUserListDescriptor: Decodable {
+    let id: Int?
+    let title: String?
+    let href: String?
 }

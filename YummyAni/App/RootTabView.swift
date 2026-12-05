@@ -89,7 +89,7 @@ struct RootTabView: View {
         .onChange(of: account.profile?.id) { _, profileID in
             guard profileID != nil else { return }
             Task {
-                await account.synchronizeFavorites(with: library)
+                await account.synchronizeLibrary(with: library)
             }
         }
     }

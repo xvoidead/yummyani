@@ -19,11 +19,19 @@ struct AnimeDetailView: View {
         library.isFavorite(anime.id)
     }
 
+    private var currentList: AnimeListKind? {
+        library.listKind(for: anime.id)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 hero
-                actionRow
+
+                VStack(spacing: 10) {
+                    actionRow
+                    listStatusBar
+                }
 
                 if let message = viewModel.errorMessage {
                     InlineErrorView(message: message) {
@@ -50,11 +58,20 @@ struct AnimeDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Menu {
+                        listMenuItems
+                    } label: {
+                        Label(
+                            currentList.map { "Список: \($0.title)" } ?? "Добавить в список",
+                            systemImage: currentList?.icon ?? "plus.square.on.square"
+                        )
+                    }
+
                     Button {
                         toggleFavorite()
                     } label: {
                         Label(
-                            isFavorite ? "Убрать из избранного" : "В избранное",
+                            isFavorite ? "Убрать из любимых" : "В любимое",
                             systemImage: isFavorite ? "heart.slash" : "heart"
                         )
                     }
@@ -77,10 +94,14 @@ struct AnimeDetailView: View {
             }
         }
         .task {
-            await viewModel.loadIfNeeded()
+            await viewModel.loadIfNeeded(
+                preferredVideoID: library.lastEpisode(for: anime.id)?.videoID
+            )
         }
         .refreshable {
-            await viewModel.refresh()
+            await viewModel.refresh(
+                preferredVideoID: library.lastEpisode(for: anime.id)?.videoID
+            )
         }
         .fullScreenCover(item: $playbackRequest) { request in
             PlayerView(
@@ -264,8 +285,75 @@ struct AnimeDetailView: View {
         .padding(.horizontal, Theme.contentPadding)
     }
 
+    private var listStatusBar: some View {
+        Menu {
+            listMenuItems
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: currentList?.icon ?? "plus.square.on.square")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(currentList != nil ? Theme.brand : Theme.textSecondary)
+                    .frame(width: 24)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(currentList?.title.uppercased() ?? "ДОБАВИТЬ В СПИСОК")
+                        .font(.app(11, weight: .bold))
+                        .tracking(0.5)
+                        .foregroundStyle(Theme.textPrimary)
+
+                    Text(currentList != nil ? "Список просмотра · нажмите, чтобы изменить" : "Смотрю, В планах, Просмотрено и другие")
+                        .font(.app(9, weight: .regular))
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(currentList != nil ? Theme.brand : Theme.textTertiary)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .background(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(currentList != nil ? Theme.brand.opacity(0.08) : Theme.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .stroke(currentList != nil ? Theme.brand.opacity(0.55) : Theme.stroke, lineWidth: 1)
+            )
+        }
+        .padding(.horizontal, Theme.contentPadding)
+    }
+
+    @ViewBuilder
+    private var listMenuItems: some View {
+        ForEach(AnimeListKind.allCases) { kind in
+            Button {
+                selectList(kind)
+            } label: {
+                if currentList == kind {
+                    Label(kind.title, systemImage: "checkmark")
+                } else {
+                    Label(kind.title, systemImage: kind.icon)
+                }
+            }
+        }
+
+        if currentList != nil {
+            Divider()
+            Button(role: .destructive) {
+                selectList(nil)
+            } label: {
+                Label("Убрать из списка", systemImage: "trash")
+            }
+        }
+    }
+
     private func toggleFavorite() {
         let newValue = library.toggleFavorite(anime)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
         guard account.hasSession else { return }
 
         Task {
@@ -277,14 +365,30 @@ struct AnimeDetailView: View {
         }
     }
 
+    private func selectList(_ list: AnimeListKind?) {
+        let next = currentList == list ? nil : list
+        library.setList(next, for: anime)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        guard account.hasSession else { return }
+
+        Task {
+            await account.saveListChange(
+                animeID: anime.id,
+                list: next,
+                library: library
+            )
+        }
+    }
+
+    private var selectedGroupVideos: [Video] {
+        viewModel.selectedGroup?.videos ?? viewModel.videos
+    }
+
     private var watchButtonTitle: String {
         if let time = resumeTimeLabel {
             return "Продолжить с \(time)"
         }
-        if let entry = library.lastEpisode(for: anime.id),
-           entry.isFinished,
-           let index = viewModel.videos.firstIndex(where: { $0.videoID == entry.videoID }),
-           index + 1 < viewModel.videos.count {
+        if nextVideoInSelectedGroup != nil {
             return "Следующая серия"
         }
         return "Смотреть"
@@ -292,22 +396,44 @@ struct AnimeDetailView: View {
 
     private var resumeTimeLabel: String? {
         guard let entry = library.lastEpisode(for: anime.id),
+              selectedGroupVideos.contains(where: { $0.videoID == entry.videoID }),
               let seconds = entry.resumeSeconds else {
             return nil
         }
         return Formatters.playbackTime(seconds)
     }
 
-    private var playbackStartVideoID: Int? {
-        guard let entry = library.lastEpisode(for: anime.id) else { return nil }
-
-        if entry.isFinished,
-           let index = viewModel.videos.firstIndex(where: { $0.videoID == entry.videoID }),
-           index + 1 < viewModel.videos.count {
-            return viewModel.videos[index + 1].videoID
+    private var nextVideoInSelectedGroup: Video? {
+        guard let entry = library.lastEpisode(for: anime.id),
+              entry.isFinished else {
+            return nil
         }
 
-        return entry.videoID
+        let groupVideos = selectedGroupVideos
+        if let index = groupVideos.firstIndex(where: { $0.videoID == entry.videoID }),
+           index + 1 < groupVideos.count {
+            return groupVideos[index + 1]
+        }
+
+        return groupVideos.first(where: { ($0.episodeNumber ?? 0) > entry.episodeNumber })
+    }
+
+    private var playbackStartVideoID: Int? {
+        if let next = nextVideoInSelectedGroup {
+            return next.videoID
+        }
+
+        let groupVideos = selectedGroupVideos
+        guard let entry = library.lastEpisode(for: anime.id) else {
+            return groupVideos.first?.videoID
+        }
+
+        if groupVideos.contains(where: { $0.videoID == entry.videoID }) {
+            return entry.videoID
+        }
+
+        return groupVideos.first(where: { $0.episodeNumber == entry.episodeNumber })?.videoID
+            ?? groupVideos.first?.videoID
     }
 
     private func startWatching() {

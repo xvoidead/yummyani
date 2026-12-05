@@ -2,15 +2,59 @@ import Foundation
 import SwiftUI
 
 private enum LibraryTab: String, CaseIterable, Identifiable {
-    case favorites
+    case lists
     case history
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .favorites: return "Избранное"
+        case .lists: return "Списки"
         case .history: return "История"
+        }
+    }
+}
+
+private enum LibraryFilter: Identifiable, Hashable {
+    case all
+    case favorites
+    case list(AnimeListKind)
+
+    static var allCases: [LibraryFilter] {
+        [.all, .favorites] + AnimeListKind.allCases.map { .list($0) }
+    }
+
+    var id: String {
+        switch self {
+        case .all: return "all"
+        case .favorites: return "favorites"
+        case .list(let kind): return "list-\(kind.rawValue)"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .all: return "Все"
+        case .favorites: return "Любимое"
+        case .list(let kind): return kind.title
+        }
+    }
+}
+
+private enum LibrarySort: String, CaseIterable, Identifiable {
+    case added
+    case rating
+    case year
+    case title
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .added: return "По умолчанию"
+        case .rating: return "По рейтингу"
+        case .year: return "По году"
+        case .title: return "По названию"
         }
     }
 }
@@ -18,7 +62,10 @@ private enum LibraryTab: String, CaseIterable, Identifiable {
 struct LibraryView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var account: AccountStore
-    @State private var selectedTab: LibraryTab = .favorites
+    @State private var selectedTab: LibraryTab = .lists
+    @State private var selectedFilter: LibraryFilter = .all
+    @State private var selectedSort: LibrarySort = .added
+    @State private var searchText = ""
     @State private var showClearConfirmation = false
 
     let onAccountTap: () -> Void
@@ -55,6 +102,11 @@ struct LibraryView: View {
             .refreshable {
                 await refresh()
             }
+            .task {
+                if account.hasSession, account.profile != nil, library.favoritesDirty {
+                    await account.synchronizeLibrary(with: library)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -69,9 +121,9 @@ struct LibraryView: View {
                             Button(role: .destructive) {
                                 showClearConfirmation = true
                             } label: {
-                                Label("Очистить избранное", systemImage: "trash")
+                                Label(clearListsButtonTitle, systemImage: "trash")
                             }
-                            .disabled(library.favorites.isEmpty)
+                            .disabled(itemsForSelectedFilter.isEmpty)
                         }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -93,8 +145,8 @@ struct LibraryView: View {
                         library.clearHistory()
                     }
                 } else {
-                    Button("Очистить избранное", role: .destructive) {
-                        clearFavorites()
+                    Button(clearListsButtonTitle, role: .destructive) {
+                        clearCurrentFilter()
                     }
                 }
                 Button("Отмена", role: .cancel) {}
@@ -241,34 +293,8 @@ struct LibraryView: View {
     @ViewBuilder
     private var tabContent: some View {
         switch selectedTab {
-        case .favorites:
-            if library.favorites.isEmpty {
-                EmptyStateView(
-                    icon: "heart",
-                    title: "Пока пусто",
-                    message: "Открывайте аниме и добавляйте их в избранное — они появятся здесь."
-                )
-                .padding(.top, 10)
-            } else {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
-                    ForEach(library.favorites) { item in
-                        NavigationLink {
-                            AnimeDetailLoaderView(animeID: item.id, title: item.title)
-                        } label: {
-                            StoredAnimeCard(item: item)
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button(role: .destructive) {
-                                removeFavorite(item)
-                            } label: {
-                                Label("Убрать из избранного", systemImage: "heart.slash")
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, Theme.contentPadding)
-            }
+        case .lists:
+            listsContent
 
         case .history:
             if library.history.isEmpty {
@@ -297,6 +323,182 @@ struct LibraryView: View {
                     }
                 }
                 .padding(.horizontal, Theme.contentPadding)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var listsContent: some View {
+        listFilterStrip
+
+        if !library.items.isEmpty {
+            listSearchAndSortBar
+                .padding(.horizontal, Theme.contentPadding)
+        }
+
+        let displayed = displayedLibraryItems
+        if library.items.isEmpty {
+            EmptyStateView(
+                icon: "bookmark",
+                title: "Пока пусто",
+                message: "Открывайте аниме и добавляйте их в списки («Смотрю», «В планах», «Просмотрено») или в «Любимое»."
+            )
+            .padding(.top, 10)
+        } else if displayed.isEmpty {
+            EmptyStateView(
+                icon: searchText.trimmed.isEmpty ? "tray" : "magnifyingglass",
+                title: searchText.trimmed.isEmpty ? "В списке пусто" : "Ничего не найдено",
+                message: searchText.trimmed.isEmpty
+                    ? "В разделе «\(selectedFilter.title)» пока нет аниме."
+                    : "Попробуйте изменить поисковый запрос или выбрать вкладку «Все»."
+            )
+            .padding(.top, 10)
+        } else {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                ForEach(displayed) { item in
+                    NavigationLink {
+                        AnimeDetailLoaderView(animeID: item.id, title: item.title)
+                    } label: {
+                        StoredAnimeCard(
+                            item: item,
+                            showListBadge: selectedFilter == .all || selectedFilter == .favorites
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Menu {
+                            ForEach(AnimeListKind.allCases) { kind in
+                                Button {
+                                    setList(kind, for: item)
+                                } label: {
+                                    if item.list == kind {
+                                        Label(kind.title, systemImage: "checkmark")
+                                    } else {
+                                        Label(kind.title, systemImage: kind.icon)
+                                    }
+                                }
+                            }
+
+                            if item.list != nil {
+                                Divider()
+                                Button(role: .destructive) {
+                                    setList(nil, for: item)
+                                } label: {
+                                    Label("Убрать из списка", systemImage: "minus.circle")
+                                }
+                            }
+                        } label: {
+                            Label(
+                                item.list.map { "Список: \($0.title)" } ?? "Добавить в список",
+                                systemImage: item.list?.icon ?? "plus.square.on.square"
+                            )
+                        }
+
+                        Button {
+                            toggleFavorite(item)
+                        } label: {
+                            Label(
+                                item.isFavorite ? "Убрать из любимых" : "В любимое",
+                                systemImage: item.isFavorite ? "heart.slash" : "heart"
+                            )
+                        }
+
+                        Divider()
+
+                        Button(role: .destructive) {
+                            removeFromLibrary(item)
+                        } label: {
+                            Label("Удалить из «Моё»", systemImage: "trash")
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, Theme.contentPadding)
+        }
+    }
+
+    private var listFilterStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(LibraryFilter.allCases) { filter in
+                    let total = count(for: filter)
+                    let label = total > 0 ? "\(filter.title) · \(total)" : filter.title
+                    FilterChip(
+                        title: label,
+                        isSelected: selectedFilter == filter
+                    ) {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            selectedFilter = filter
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, Theme.contentPadding)
+        }
+    }
+
+    private var listSearchAndSortBar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.textTertiary)
+
+                TextField("Поиск в списках", text: $searchText)
+                    .font(.app(12, weight: .regular))
+                    .foregroundStyle(Theme.textPrimary)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 36)
+            .background(Theme.surface)
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .stroke(Theme.stroke, lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+
+            Menu {
+                ForEach(LibrarySort.allCases) { sort in
+                    Button {
+                        selectedSort = sort
+                    } label: {
+                        if selectedSort == sort {
+                            Label(sort.title, systemImage: "checkmark")
+                        } else {
+                            Text(sort.title)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(selectedSort == .added ? "Сорт" : selectedSort.title)
+                        .font(.app(10, weight: .bold))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(selectedSort == .added ? Theme.textSecondary : Theme.brand)
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .background(Theme.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .stroke(selectedSort == .added ? Theme.stroke : Theme.brand.opacity(0.55), lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
             }
         }
     }
@@ -358,9 +560,61 @@ struct LibraryView: View {
         return "\(version) (\(build))"
     }
 
+    private var itemsForSelectedFilter: [StoredAnime] {
+        switch selectedFilter {
+        case .all:
+            return library.items
+        case .favorites:
+            return library.favorites
+        case .list(let kind):
+            return library.items(in: kind)
+        }
+    }
+
+    private var displayedLibraryItems: [StoredAnime] {
+        let query = searchText.trimmed.lowercased()
+        let filtered: [StoredAnime]
+        if query.isEmpty {
+            filtered = itemsForSelectedFilter
+        } else {
+            filtered = itemsForSelectedFilter.filter {
+                $0.title.lowercased().contains(query)
+            }
+        }
+
+        switch selectedSort {
+        case .added:
+            return filtered
+        case .rating:
+            return filtered.sorted { ($0.rating ?? 0) > ($1.rating ?? 0) }
+        case .year:
+            return filtered.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
+        case .title:
+            return filtered.sorted {
+                $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+            }
+        }
+    }
+
+    private var clearListsButtonTitle: String {
+        switch selectedFilter {
+        case .all: return "Очистить все списки"
+        case .favorites: return "Очистить любимое"
+        case .list(let kind): return "Очистить «\(kind.title)»"
+        }
+    }
+
+    private func count(for filter: LibraryFilter) -> Int {
+        switch filter {
+        case .all: return library.items.count
+        case .favorites: return library.favorites.count
+        case .list(let kind): return library.items(in: kind).count
+        }
+    }
+
     private func count(for tab: LibraryTab) -> Int {
         switch tab {
-        case .favorites: return library.favorites.count
+        case .lists: return library.items.count
         case .history: return library.history.count
         }
     }
@@ -368,34 +622,102 @@ struct LibraryView: View {
     private func refresh() async {
         guard account.hasSession else { return }
         await account.refreshProfile()
-        await account.synchronizeFavorites(with: library)
+        await account.synchronizeLibrary(with: library)
     }
 
-    private func removeFavorite(_ item: StoredAnime) {
-        guard account.hasSession else {
-            library.removeFavorite(id: item.id)
-            return
-        }
+    private func toggleFavorite(_ item: StoredAnime) {
+        let newValue = library.toggleFavorite(id: item.id)
+        guard account.hasSession else { return }
 
         Task {
-            if await account.setFavorite(animeID: item.id, isFavorite: false) {
-                library.removeFavorite(id: item.id)
-                library.markFavoriteSynced(id: item.id)
+            await account.saveFavoriteChange(
+                animeID: item.id,
+                isFavorite: newValue,
+                library: library
+            )
+        }
+    }
+
+    private func setList(_ list: AnimeListKind?, for item: StoredAnime) {
+        let next = item.list == list ? nil : list
+        library.setList(next, forItemID: item.id)
+        guard account.hasSession else { return }
+
+        Task {
+            await account.saveListChange(
+                animeID: item.id,
+                list: next,
+                library: library
+            )
+        }
+    }
+
+    private func removeFromLibrary(_ item: StoredAnime) {
+        let hadFavorite = item.isFavorite
+        let hadList = item.list != nil
+        library.removeFromLibrary(id: item.id)
+        guard account.hasSession else { return }
+
+        Task {
+            if hadFavorite {
+                await account.saveFavoriteChange(
+                    animeID: item.id,
+                    isFavorite: false,
+                    library: library
+                )
+            }
+            if hadList {
+                await account.saveListChange(
+                    animeID: item.id,
+                    list: nil,
+                    library: library
+                )
             }
         }
     }
 
-    private func clearFavorites() {
-        guard account.hasSession else {
-            library.clearFavorites()
-            return
-        }
+    private func clearCurrentFilter() {
+        switch selectedFilter {
+        case .all:
+            let favIDs = library.favorites.map(\.id)
+            let listIDs = library.items.filter { $0.list != nil }.map(\.id)
+            library.clearAllLibrary()
+            guard account.hasSession else { return }
+            Task {
+                if !favIDs.isEmpty, await account.removeFavorites(ids: favIDs) {
+                    for id in favIDs where library.pendingFavoriteChanges[id] == false {
+                        library.markFavoriteSynced(id: id)
+                    }
+                }
+                if !listIDs.isEmpty, await account.removeFromLists(ids: listIDs) {
+                    for id in listIDs where library.pendingListChanges[id] == .remove {
+                        library.markListSynced(id: id)
+                    }
+                }
+            }
 
-        let ids = library.favorites.map(\.id)
-        Task {
-            if await account.removeFavorites(ids: ids) {
-                library.clearFavorites()
-                library.markFavoritesSynced()
+        case .favorites:
+            let ids = library.favorites.map(\.id)
+            library.clearFavorites()
+            guard account.hasSession, !ids.isEmpty else { return }
+            Task {
+                if await account.removeFavorites(ids: ids) {
+                    for id in ids where library.pendingFavoriteChanges[id] == false {
+                        library.markFavoriteSynced(id: id)
+                    }
+                }
+            }
+
+        case .list(let kind):
+            let ids = library.items(in: kind).map(\.id)
+            library.clearList(kind)
+            guard account.hasSession, !ids.isEmpty else { return }
+            Task {
+                if await account.removeFromLists(ids: ids) {
+                    for id in ids where library.pendingListChanges[id] == .remove {
+                        library.markListSynced(id: id)
+                    }
+                }
             }
         }
     }
@@ -403,6 +725,7 @@ struct LibraryView: View {
 
 private struct StoredAnimeCard: View {
     let item: StoredAnime
+    var showListBadge = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -415,6 +738,41 @@ private struct StoredAnimeCard: View {
                 .overlay {
                     RoundedRectangle(cornerRadius: 3, style: .continuous)
                         .stroke(Theme.stroke, lineWidth: 1)
+                }
+                .overlay(alignment: .topLeading) {
+                    if showListBadge, let list = item.list {
+                        Text(list.shortTitle.uppercased())
+                            .font(.app(7.5, weight: .bold))
+                            .tracking(0.3)
+                            .foregroundStyle(Color.white)
+                            .lineLimit(1)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 3)
+                            .background(
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .fill(Color.black.opacity(0.78))
+                            )
+                            .padding(5)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if item.isFavorite {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Theme.brand)
+                            .frame(width: 20, height: 20)
+                            .background(
+                                Circle()
+                                    .fill(Color.black.opacity(0.76))
+                            )
+                            .padding(5)
+                    }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if let ratingText = Formatters.rating(item.rating) {
+                        RatingBadge(value: ratingText, compact: true)
+                            .padding(5)
+                    }
                 }
 
             VStack(alignment: .leading, spacing: 3) {

@@ -197,11 +197,11 @@ final class AccountStore: ObservableObject {
         avatarError = nil
     }
 
-    func fetchAccountFavorites() async -> [StoredAnime]? {
+    func fetchAccountLists() async -> [StoredAnime]? {
         guard let userID = profile?.id else { return nil }
 
         do {
-            let entries = try await api.accountFavorites(userID: userID)
+            let entries = try await api.accountLists(userID: userID)
             syncError = nil
             return entries.map(\.storedAnime)
         } catch {
@@ -210,7 +210,7 @@ final class AccountStore: ObservableObject {
         }
     }
 
-    /// Отправляет изменение избранного на сервер.
+    /// Отправляет изменение «Любимого» на сервер.
     /// Возвращает `true`, если сервер подтвердил запрос или сессии нет.
     @discardableResult
     func setFavorite(animeID: Int, isFavorite: Bool) async -> Bool {
@@ -226,17 +226,33 @@ final class AccountStore: ObservableObject {
         }
     }
 
-    /// Забирает избранное с сервера, применяет накопленные изменения и,
-    /// при первом обмене, загружает локальные избранные тайтлы.
-    func synchronizeFavorites(
+    /// Отправляет изменение статусного списка («Смотрю», «В планах» и т.д.) на сервер.
+    @discardableResult
+    func setList(animeID: Int, list: AnimeListKind?) async -> Bool {
+        guard hasSession else { return true }
+
+        do {
+            try await api.setList(animeID: animeID, list: list)
+            syncError = nil
+            return true
+        } catch {
+            syncError = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return false
+        }
+    }
+
+    /// Забирает списки с сервера, применяет накопленные изменения и,
+    /// при первом обмене, загружает локальные списки.
+    func synchronizeLibrary(
         local: [StoredAnime],
-        pendingChanges: [Int: Bool],
+        pendingFavoriteChanges: [Int: Bool],
+        pendingListChanges: [Int: PendingListAction],
         mergeLocal: Bool
     ) async -> [StoredAnime]? {
         guard hasSession, let userID = profile?.id else { return nil }
 
         do {
-            let remote = try await api.accountFavorites(userID: userID)
+            let remote = try await api.accountLists(userID: userID)
 
             var byID: [Int: StoredAnime] = [:]
             var order: [Int] = []
@@ -249,19 +265,43 @@ final class AccountStore: ObservableObject {
             }
 
             if mergeLocal {
-                for item in local where byID[item.id] == nil {
-                    if pendingChanges[item.id] == false { continue }
-                    try await api.setFavorite(animeID: item.id, isFavorite: true)
-                    byID[item.id] = item
-                    order.append(item.id)
+                for item in local {
+                    if item.isFavorite,
+                       pendingFavoriteChanges[item.id] != false,
+                       byID[item.id]?.isFavorite != true {
+                        try await api.setFavorite(animeID: item.id, isFavorite: true)
+                        if var existing = byID[item.id] {
+                            existing.isFavorite = true
+                            byID[item.id] = existing
+                        } else {
+                            byID[item.id] = item
+                            order.append(item.id)
+                        }
+                    }
+
+                    if let localList = item.list,
+                       pendingListChanges[item.id] == nil,
+                       byID[item.id]?.list == nil {
+                        try await api.setList(animeID: item.id, list: localList)
+                        if var existing = byID[item.id] {
+                            existing.list = localList
+                            byID[item.id] = existing
+                        } else {
+                            byID[item.id] = item
+                            order.append(item.id)
+                        }
+                    }
                 }
             }
 
-            for (animeID, shouldBeFavorite) in pendingChanges {
+            for (animeID, shouldBeFavorite) in pendingFavoriteChanges {
                 if shouldBeFavorite {
                     try await api.setFavorite(animeID: animeID, isFavorite: true)
-                    if byID[animeID] == nil,
-                       let item = local.first(where: { $0.id == animeID }) {
+                    if var existing = byID[animeID] {
+                        existing.isFavorite = true
+                        byID[animeID] = existing
+                    } else if var item = local.first(where: { $0.id == animeID }) {
+                        item.isFavorite = true
                         byID[animeID] = item
                         order.append(animeID)
                     }
@@ -269,12 +309,37 @@ final class AccountStore: ObservableObject {
                     // При самом первом обмене не удаляем серверное избранное:
                     // локальная очистка могла быть просто сбросом приложения.
                     try await api.setFavorite(animeID: animeID, isFavorite: false)
-                    byID[animeID] = nil
+                    byID[animeID]?.isFavorite = false
+                }
+            }
+
+            for (animeID, action) in pendingListChanges {
+                switch action {
+                case .set(let list):
+                    try await api.setList(animeID: animeID, list: list)
+                    if var existing = byID[animeID] {
+                        existing.list = list
+                        byID[animeID] = existing
+                    } else if var item = local.first(where: { $0.id == animeID }) {
+                        item.list = list
+                        byID[animeID] = item
+                        order.append(animeID)
+                    }
+                case .remove:
+                    if !mergeLocal {
+                        try await api.setList(animeID: animeID, list: nil)
+                        byID[animeID]?.list = nil
+                    }
                 }
             }
 
             syncError = nil
-            return order.compactMap { byID[$0] }
+            return order.compactMap { id in
+                guard let item = byID[id], item.isFavorite || item.list != nil else {
+                    return nil
+                }
+                return item
+            }
         } catch {
             syncError = (error as? APIError)?.errorDescription ?? error.localizedDescription
             return nil
@@ -289,6 +354,23 @@ final class AccountStore: ObservableObject {
         do {
             for id in ids {
                 try await api.setFavorite(animeID: id, isFavorite: false)
+            }
+            syncError = nil
+            return true
+        } catch {
+            syncError = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return false
+        }
+    }
+
+    /// Удаляет тайтлы из статусных списков на сервере.
+    @discardableResult
+    func removeFromLists(ids: [Int]) async -> Bool {
+        guard hasSession else { return true }
+
+        do {
+            for id in ids {
+                try await api.setList(animeID: id, list: nil)
             }
             syncError = nil
             return true
@@ -326,25 +408,37 @@ final class AccountStore: ObservableObject {
 
 @MainActor
 extension AccountStore {
-    /// Сливает серверное и локальное избранное, обновляя `LibraryStore`.
-    func synchronizeFavorites(with library: LibraryStore) async {
+    /// Сливает серверные и локальные списки, обновляя `LibraryStore`.
+    func synchronizeLibrary(with library: LibraryStore) async {
         guard hasSession, profile != nil else { return }
 
         let mergeLocal = !library.hasSyncedFavorites
-        guard let merged = await synchronizeFavorites(
-            local: library.favorites,
-            pendingChanges: library.pendingFavoriteChanges,
+        guard let merged = await synchronizeLibrary(
+            local: library.items,
+            pendingFavoriteChanges: library.pendingFavoriteChanges,
+            pendingListChanges: library.pendingListChanges,
             mergeLocal: mergeLocal
         ) else { return }
 
-        library.replaceFavorites(merged)
-        library.markFavoritesSynced()
+        library.replaceLibrary(merged)
+        library.markLibrarySynced()
     }
 
-    /// Отправляет одно изменение и снимает отметку о несинхронизированной правке.
+    func synchronizeFavorites(with library: LibraryStore) async {
+        await synchronizeLibrary(with: library)
+    }
+
+    /// Отправляет одно изменение «Любимого» и снимает отметку о несинхронизированной правке.
     func saveFavoriteChange(animeID: Int, isFavorite: Bool, library: LibraryStore) async {
         if await setFavorite(animeID: animeID, isFavorite: isFavorite) {
             library.markFavoriteSynced(id: animeID)
+        }
+    }
+
+    /// Отправляет одно изменение списка и снимает отметку о несинхронизированной правке.
+    func saveListChange(animeID: Int, list: AnimeListKind?, library: LibraryStore) async {
+        if await setList(animeID: animeID, list: list) {
+            library.markListSynced(id: animeID)
         }
     }
 }

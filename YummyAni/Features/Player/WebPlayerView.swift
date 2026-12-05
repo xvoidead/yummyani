@@ -12,6 +12,7 @@ import WebKit
 struct WebPlayerView: UIViewRepresentable {
     let iframeURL: URL
     let resumePosition: Double
+    let seekRequest: PlayerSeekRequest?
     let onProgress: (Double, Double?, Bool) -> Void
     let onEnded: () -> Void
 
@@ -60,8 +61,14 @@ struct WebPlayerView: UIViewRepresentable {
         context.coordinator.onProgress = onProgress
         context.coordinator.onEnded = onEnded
 
-        guard context.coordinator.loadedURL != iframeURL else { return }
-        context.coordinator.load(iframeURL, in: webView)
+        if context.coordinator.loadedURL != iframeURL {
+            context.coordinator.load(iframeURL, in: webView)
+        }
+
+        if let seekRequest, seekRequest.id != context.coordinator.lastSeekID {
+            context.coordinator.lastSeekID = seekRequest.id
+            context.coordinator.seek(to: seekRequest.position, in: webView)
+        }
     }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
@@ -74,6 +81,7 @@ struct WebPlayerView: UIViewRepresentable {
         static let messageName = "playerBridge"
 
         var loadedURL: URL?
+        var lastSeekID: Int?
         var onProgress: (Double, Double?, Bool) -> Void
         var onEnded: () -> Void
 
@@ -91,6 +99,7 @@ struct WebPlayerView: UIViewRepresentable {
 
         func load(_ url: URL, in webView: WKWebView) {
             loadedURL = url
+            lastSeekID = nil
 
             let escaped = Self.escapeHTML(url.absoluteString)
             let html = """
@@ -157,6 +166,13 @@ struct WebPlayerView: UIViewRepresentable {
             """
 
             webView.loadHTMLString(html, baseURL: URL(string: "https://yummyani.me/"))
+        }
+
+        func seek(to position: Double, in webView: WKWebView) {
+            guard position.isFinite, position >= 0 else { return }
+            let formatted = String(format: "%.2f", position)
+            let script = "window.postMessage({ __yummyAniCommand: 'seek', position: \(formatted) }, '*');"
+            webView.evaluateJavaScript(script, completionHandler: nil)
         }
 
         func userContentController(
@@ -270,6 +286,38 @@ struct WebPlayerView: UIViewRepresentable {
                     paused: !!el.paused
                 });
             }
+
+            function seekMedia(target) {
+                if (!isFinite(target) || target < 0) { return; }
+                var list = document.querySelectorAll('video, audio');
+                for (var i = 0; i < list.length; i++) {
+                    var el = list[i];
+                    var d = el.duration;
+                    if (isFinite(d) && d > 0 && target >= d - 1) { continue; }
+                    try {
+                        el.currentTime = target;
+                        didSeek = true;
+                        report(el, true);
+                    } catch (e) {}
+                }
+                var frames = document.querySelectorAll('iframe');
+                for (var j = 0; j < frames.length; j++) {
+                    try {
+                        if (frames[j].contentWindow) {
+                            frames[j].contentWindow.postMessage({
+                                __yummyAniCommand: 'seek',
+                                position: target
+                            }, '*');
+                        }
+                    } catch (e) {}
+                }
+            }
+
+            window.addEventListener('message', function(e) {
+                var data = e.data;
+                if (!data || data.__yummyAniCommand !== 'seek') { return; }
+                seekMedia(Number(data.position));
+            });
 
             document.addEventListener('loadedmetadata', function(e) {
                 maybeSeek(e.target);

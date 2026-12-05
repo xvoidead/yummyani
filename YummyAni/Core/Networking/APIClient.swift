@@ -132,13 +132,33 @@ struct APIClient {
         try await requestVoid(path: "/profile/logout", method: "POST", requiresAuth: true)
     }
 
-    /// Избранное пользователя берём из общего списка и фильтруем по `is_fav`.
-    func accountFavorites(userID: Int) async throws -> [RemoteUserListEntry] {
+    /// Все списки пользователя (статусы + избранное).
+    func accountLists(userID: Int) async throws -> [RemoteUserListEntry] {
         let entries: [RemoteUserListEntry] = try await request(
             path: "/users/\(userID)/lists",
             requiresAuth: true
         )
-        return entries.filter(\.isFavorite)
+        return entries.filter { $0.isFavorite || $0.listKind != nil }
+    }
+
+    func setList(animeID: Int, list: AnimeListKind?) async throws {
+        if let list {
+            try await requestVoid(
+                path: "/anime/\(animeID)/list",
+                method: "PUT",
+                jsonBody: [
+                    "list": list.rawValue,
+                    "date": Int(Date().timeIntervalSince1970)
+                ],
+                requiresAuth: true
+            )
+        } else {
+            try await requestVoid(
+                path: "/anime/\(animeID)/list",
+                method: "DELETE",
+                requiresAuth: true
+            )
+        }
     }
 
     func setFavorite(animeID: Int, isFavorite: Bool) async throws {

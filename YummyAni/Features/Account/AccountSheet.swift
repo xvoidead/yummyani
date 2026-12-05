@@ -429,10 +429,10 @@ struct AccountSheet: View {
             return "НЕ УДАЛОСЬ СИНХРОНИЗИРОВАТЬ"
         }
         if library.favoritesDirty {
-            let count = library.pendingFavoriteChanges.count
+            let count = library.pendingSyncCount
             return "ЖДЁТ СИНХРОНИЗАЦИИ · \(count)"
         }
-        return "ИЗБРАННОЕ СИНХРОНИЗИРОВАНО"
+        return "СПИСКИ СИНХРОНИЗИРОВАНЫ"
     }
 
     private var syncMessage: String {
@@ -442,7 +442,7 @@ struct AccountSheet: View {
         if library.favoritesDirty {
             return "Есть локальные изменения. Нажмите «Обновить», чтобы отправить их в профиль на сайте."
         }
-        return "Список «Избранное» совпадает с профилем на сайте."
+        return "Ваши списки и любимое совпадают с профилем на сайте."
     }
 
     private func profileHeader(_ profile: UserProfile) -> some View {
@@ -514,7 +514,11 @@ struct AccountSheet: View {
 
     private var statsRow: some View {
         HStack(spacing: 0) {
-            statItem(value: "\(library.favorites.count)", title: "ИЗБРАННОЕ")
+            statItem(value: "\(library.items.count)", title: "В СПИСКАХ")
+            Rectangle()
+                .fill(Theme.stroke)
+                .frame(width: 1, height: 34)
+            statItem(value: "\(library.favorites.count)", title: "ЛЮБИМОЕ")
             Rectangle()
                 .fill(Theme.stroke)
                 .frame(width: 1, height: 34)

@@ -18,6 +18,9 @@ struct PlayerView: View {
     @State private var lastPosition: Double = 0
     @State private var lastDuration: Double?
     @State private var lastPositionVideoID: Int?
+    @State private var currentPosition: Double = 0
+    @State private var seekRequest: PlayerSeekRequest?
+    @State private var seekCounter = 0
 
     private let groups: [VideoGroup]
 
@@ -89,6 +92,8 @@ struct PlayerView: View {
         }
         .onChange(of: selectedVideoID) { _, _ in
             cancelAutoNext()
+            currentPosition = 0
+            seekRequest = nil
             lastPosition = 0
             lastDuration = nil
             lastPositionVideoID = nil
@@ -175,6 +180,7 @@ struct PlayerView: View {
                 VideoStage(
                     video: video,
                     resumePosition: resumePosition(for: video),
+                    seekRequest: seekRequest,
                     onProgress: { position, duration, force in
                         handleProgress(
                             video: video,
@@ -199,6 +205,13 @@ struct PlayerView: View {
                 }
             }
 
+            if canSkipOpening {
+                skipOpeningButton
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+
             if let countdown {
                 autoNextOverlay(countdown: countdown)
                     .padding(10)
@@ -209,6 +222,82 @@ struct PlayerView: View {
         .frame(maxWidth: .infinity)
         .clipped()
         .animation(.easeInOut(duration: 0.2), value: countdown)
+        .animation(.easeInOut(duration: 0.2), value: canSkipOpening)
+    }
+
+    // MARK: - Opening skip
+
+    private var openingSkipRange: ClosedRange<Double>? {
+        guard let video = selectedVideo,
+              let segment = video.skips?.opening,
+              let start = segment.time,
+              let length = segment.length,
+              start >= 0,
+              length > 5 else {
+            return nil
+        }
+
+        let lower = Double(start)
+        let upper = lower + Double(length)
+
+        // Некорректные данные не должны перематывать серию в самый конец.
+        let effectiveDuration = lastDuration ?? video.duration.map(Double.init)
+        if let duration = effectiveDuration, duration > 0,
+           upper >= duration - 1 {
+            return nil
+        }
+
+        return lower...upper
+    }
+
+    private var canSkipOpening: Bool {
+        guard let range = openingSkipRange else { return false }
+        return currentPosition >= range.lowerBound
+            && currentPosition < range.upperBound - 1
+    }
+
+    private var skipOpeningButton: some View {
+        Button {
+            skipOpening()
+        } label: {
+            HStack(spacing: 6) {
+                Text("ПРОПУСТИТЬ ОПЕНИНГ")
+                    .font(.app(9, weight: .bold))
+                    .tracking(0.4)
+
+                Image(systemName: "forward.end.fill")
+                    .font(.system(size: 9, weight: .bold))
+            }
+            .foregroundStyle(Theme.onAccent)
+            .padding(.horizontal, 11)
+            .frame(height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(Theme.accent)
+            )
+            .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Пропустить опенинг")
+    }
+
+    private func skipOpening() {
+        guard let video = selectedVideo,
+              let range = openingSkipRange else {
+            return
+        }
+
+        let target = range.upperBound
+        seekCounter += 1
+        seekRequest = PlayerSeekRequest(id: seekCounter, position: target)
+
+        // Сразу прячем кнопку; если плеер не примет перемотку, прогресс
+        // вернёт её обратно, и попытку можно повторить.
+        currentPosition = target
+        lastPosition = target
+        lastPositionVideoID = video.videoID
+
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
     private func autoNextOverlay(countdown: Int) -> some View {
@@ -486,6 +575,8 @@ struct PlayerView: View {
     private func selectVideo(_ videoID: Int) {
         guard videoID != selectedVideoID else { return }
         cancelAutoNext()
+        currentPosition = 0
+        seekRequest = nil
         selectedVideoID = videoID
     }
 
@@ -532,6 +623,7 @@ struct PlayerView: View {
         guard video.videoID == selectedVideoID else { return }
         guard position.isFinite, position > 0.5 else { return }
 
+        currentPosition = position
         lastPosition = position
         lastDuration = duration ?? lastDuration
         lastPositionVideoID = video.videoID
@@ -640,9 +732,17 @@ struct PlayerView: View {
     }
 }
 
+/// Идентификатор команды перемотки. Нужен, чтобы SwiftUI не применял
+/// одну и ту же перемотку повторно при каждом обновлении представления.
+struct PlayerSeekRequest: Equatable {
+    let id: Int
+    let position: Double
+}
+
 private struct VideoStage: View {
     let video: Video
     let resumePosition: Double
+    let seekRequest: PlayerSeekRequest?
     let onProgress: (Double, Double?, Bool) -> Void
     let onEnded: () -> Void
 
@@ -653,6 +753,7 @@ private struct VideoStage: View {
                     DirectVideoStage(
                         url: url,
                         resumePosition: resumePosition,
+                        seekRequest: seekRequest,
                         onProgress: onProgress,
                         onEnded: onEnded
                     )
@@ -660,6 +761,7 @@ private struct VideoStage: View {
                     WebPlayerView(
                         iframeURL: url,
                         resumePosition: resumePosition,
+                        seekRequest: seekRequest,
                         onProgress: onProgress,
                         onEnded: onEnded
                     )
@@ -682,6 +784,7 @@ private struct VideoStage: View {
 private struct DirectVideoStage: View {
     let url: URL
     let resumePosition: Double
+    let seekRequest: PlayerSeekRequest?
     let onProgress: (Double, Double?, Bool) -> Void
     let onEnded: () -> Void
 
@@ -693,11 +796,13 @@ private struct DirectVideoStage: View {
     init(
         url: URL,
         resumePosition: Double,
+        seekRequest: PlayerSeekRequest?,
         onProgress: @escaping (Double, Double?, Bool) -> Void,
         onEnded: @escaping () -> Void
     ) {
         self.url = url
         self.resumePosition = resumePosition
+        self.seekRequest = seekRequest
         self.onProgress = onProgress
         self.onEnded = onEnded
         _player = State(initialValue: AVPlayer(url: url))
@@ -713,6 +818,10 @@ private struct DirectVideoStage: View {
                 reportProgress(force: true)
                 player.pause()
             }
+            .onChange(of: seekRequest) { _, request in
+                guard let request else { return }
+                seek(to: request.position)
+            }
     }
 
     private func start() {
@@ -722,6 +831,9 @@ private struct DirectVideoStage: View {
         let target = max(0, resumePosition)
         let launch = {
             installObservers()
+            if let request = seekRequest {
+                seek(to: request.position)
+            }
             player.play()
         }
 
@@ -736,6 +848,15 @@ private struct DirectVideoStage: View {
         } else {
             launch()
         }
+    }
+
+    private func seek(to position: Double) {
+        guard position.isFinite, position >= 0 else { return }
+        player.seek(
+            to: CMTime(seconds: position, preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        )
     }
 
     private func installObservers() {
