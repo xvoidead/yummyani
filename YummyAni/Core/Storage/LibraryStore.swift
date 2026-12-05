@@ -1,5 +1,8 @@
 import Foundation
 import Combine
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 @MainActor
 final class LibraryStore: ObservableObject {
@@ -47,6 +50,7 @@ final class LibraryStore: ObservableObject {
             }
             pendingListChanges = pending
         }
+        publishWidgetSnapshot(reloadTimelines: false)
     }
 
     var favorites: [StoredAnime] {
@@ -242,7 +246,7 @@ final class LibraryStore: ObservableObject {
             history = Array(history.prefix(40))
         }
         markEpisodeWatched(animeID: animeID, episodeNumber: episode)
-        saveHistory()
+        saveHistory(reloadWidgets: false)
     }
 
     /// Сохраняет текущую позицию просмотра. Вызывается плеером не чаще
@@ -292,7 +296,7 @@ final class LibraryStore: ObservableObject {
             history = Array(history.prefix(40))
         }
         markEpisodeWatched(animeID: animeID, episodeNumber: episode)
-        saveHistory()
+        saveHistory(reloadWidgets: false)
     }
 
     func lastEpisode(for animeID: Int) -> HistoryEntry? {
@@ -430,14 +434,77 @@ final class LibraryStore: ObservableObject {
         defaults.set(data, forKey: pendingListKey)
     }
 
+    func reloadWidgets() {
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadTimelines(ofKind: "ContinueWatchingWidget")
+        #endif
+    }
+
     private func saveLibrary() {
         guard let data = try? JSONEncoder().encode(items) else { return }
         defaults.set(data, forKey: libraryKey)
+        publishWidgetSnapshot(reloadTimelines: true)
     }
 
-    private func saveHistory() {
+    private func saveHistory(reloadWidgets: Bool = true) {
         guard let data = try? JSONEncoder().encode(history) else { return }
         defaults.set(data, forKey: historyKey)
+        publishWidgetSnapshot(reloadTimelines: reloadWidgets)
+    }
+
+    private func publishWidgetSnapshot(reloadTimelines: Bool) {
+        let continueItems = continueWatching.prefix(4).map { entry in
+            let timeText = entry.resumeSeconds.flatMap(Formatters.playbackTime)
+            let subtitle: String
+            if let timeText {
+                subtitle = "Серия \(entry.episodeNumber) · с \(timeText)"
+            } else if entry.isFinished {
+                subtitle = "Серия \(entry.episodeNumber) · просмотрено"
+            } else {
+                subtitle = "Серия \(entry.episodeNumber)"
+            }
+            return WidgetAnimeItem(
+                id: entry.animeID,
+                title: entry.title,
+                subtitle: subtitle,
+                posterURL: entry.posterURL,
+                episodeNumber: entry.episodeNumber,
+                progressFraction: entry.progressFraction > 0 ? entry.progressFraction : nil,
+                resumeLabel: timeText,
+                listTitle: listKind(for: entry.animeID)?.shortTitle,
+                ratingText: nil
+            )
+        }
+
+        let watchingItems = items(in: .watching).prefix(6).map { item in
+            var parts: [String] = []
+            if let year = item.year, year > 0 { parts.append(String(year)) }
+            if let type = item.typeName, !type.isEmpty { parts.append(type) }
+            return WidgetAnimeItem(
+                id: item.id,
+                title: item.title,
+                subtitle: parts.isEmpty ? "Смотрю" : parts.joined(separator: " · "),
+                posterURL: item.posterURL,
+                episodeNumber: nil,
+                progressFraction: nil,
+                resumeLabel: nil,
+                listTitle: item.list?.shortTitle,
+                ratingText: Formatters.rating(item.rating)
+            )
+        }
+
+        let snapshot = WidgetLibrarySnapshot(
+            updatedAt: Date(),
+            continueWatching: continueItems,
+            watching: watchingItems,
+            favoritesCount: favorites.count,
+            totalListsCount: items.count
+        )
+        SharedAppGroup.saveSnapshot(snapshot)
+
+        if reloadTimelines {
+            self.reloadWidgets()
+        }
     }
 }
 

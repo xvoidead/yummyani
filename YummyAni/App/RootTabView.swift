@@ -41,6 +41,7 @@ struct RootTabView: View {
         }
         .fullScreenCover(item: $deepLinkRouter.target) { target in
             DeepLinkAnimeView(animeID: target.id)
+                .id(target.id)
         }
         .overlay(alignment: .top) {
             if deepLinkRouter.isResolving {

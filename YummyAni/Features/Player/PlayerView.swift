@@ -88,6 +88,7 @@ struct PlayerView: View {
             countdownTask?.cancel()
             countdownTask = nil
             flushProgress()
+            library.reloadWidgets()
             deactivateAudio()
         }
         .onChange(of: selectedVideoID) { _, _ in
