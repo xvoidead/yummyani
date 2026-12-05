@@ -11,6 +11,10 @@ struct PlayerView: View {
 
     let anime: Anime
     let videos: [Video]
+    let ambientColor: Color
+    let onVideoSelected: ((Int) -> Void)?
+
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var selectedVideoID: Int
     @State private var countdown: Int?
@@ -31,12 +35,23 @@ struct PlayerView: View {
     @State private var sleepRemainingSeconds: Int?
     @State private var sleepTask: Task<Void, Never>?
     @State private var sleepTriggeredNotice = false
+    @State private var isTheaterMode = false
+    @State private var showEpisodeSheet = false
+    @State private var isLandscapeHUDVisible = true
 
     private let groups: [VideoGroup]
 
-    init(anime: Anime, videos: [Video], initialVideoID: Int?) {
+    init(
+        anime: Anime,
+        videos: [Video],
+        initialVideoID: Int?,
+        ambientColor: Color = Theme.brand,
+        onVideoSelected: ((Int) -> Void)? = nil
+    ) {
         self.anime = anime
         self.videos = videos
+        self.ambientColor = ambientColor
+        self.onVideoSelected = onVideoSelected
 
         let grouped = VideoGrouping.groups(from: videos)
         let fallback = grouped.first?.videos.first?.videoID ?? videos.first?.videoID ?? -1
@@ -49,6 +64,18 @@ struct PlayerView: View {
 
         _selectedVideoID = State(initialValue: resolved)
         groups = grouped
+    }
+
+    private var isCompactHeight: Bool {
+        verticalSizeClass == .compact
+    }
+
+    private var isFullStage: Bool {
+        isCompactHeight || isTheaterMode
+    }
+
+    private var stageAspectRatio: CGFloat? {
+        isCompactHeight ? nil : 16.0 / 9.0
     }
 
     private var selectedVideo: Video? {
@@ -70,9 +97,9 @@ struct PlayerView: View {
                 parts.append("Серия \(number)")
             }
             if let group = currentGroup {
-                parts.append(group.dubbing)
-            }
-            if !video.playerName.isEmpty {
+                parts.append(group.cleanDubbing)
+                parts.append(group.cleanPlayer)
+            } else if !video.playerName.isEmpty {
                 parts.append(video.playerName)
             }
         }
@@ -81,15 +108,45 @@ struct PlayerView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            cinemaBackdrop
 
             VStack(spacing: 0) {
-                topBar
+                if !isCompactHeight {
+                    topBar
+                }
+
+                if isFullStage {
+                    Spacer(minLength: 0)
+                }
+
                 stage
-                controls
+                    .padding(.horizontal, isFullStage ? 0 : 12)
+                    .padding(.top, isFullStage ? 0 : 8)
+
+                if isFullStage {
+                    Spacer(minLength: 0)
+                }
+
+                if !isFullStage {
+                    episodeQuickBar
+                        .padding(.horizontal, Theme.contentPadding)
+                        .padding(.top, 12)
+
+                    controls
+                }
+            }
+            .overlay(alignment: .top) {
+                if isCompactHeight {
+                    landscapeHUD
+                }
             }
         }
+        .animation(.spring(response: 0.32, dampingFraction: 0.88), value: isTheaterMode)
+        .animation(.easeInOut(duration: 0.2), value: isLandscapeHUDVisible)
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $showEpisodeSheet) {
+            episodeAndDubbingSheet
+        }
         .onAppear {
             activateAudio()
             recordWatch()
@@ -103,7 +160,8 @@ struct PlayerView: View {
             library.reloadWidgets()
             deactivateAudio()
         }
-        .onChange(of: selectedVideoID) { _, _ in
+        .onChange(of: selectedVideoID) { _, newValue in
+            onVideoSelected?(newValue)
             cancelAutoNext()
             currentPosition = 0
             seekRequest = nil
@@ -118,6 +176,27 @@ struct PlayerView: View {
         }
     }
 
+    private var cinemaBackdrop: some View {
+        ZStack {
+            (isFullStage ? Color.black : Theme.background)
+                .ignoresSafeArea()
+
+            if !isCompactHeight {
+                RadialGradient(
+                    colors: [
+                        ambientColor.opacity(isTheaterMode ? 0.16 : 0.28),
+                        ambientColor.opacity(0.06),
+                        Color.clear
+                    ],
+                    center: .top,
+                    startRadius: 10,
+                    endRadius: 420
+                )
+                .ignoresSafeArea()
+            }
+        }
+    }
+
     // MARK: - Top bar
 
     private var topBar: some View {
@@ -126,30 +205,43 @@ struct PlayerView: View {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
                     .frame(width: 36, height: 36)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(Color.white.opacity(0.12))
-                    )
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 1))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Закрыть плеер")
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(anime.title)
-                    .font(.app(14, weight: .semibold))
+                    .font(.app(14, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
 
                 Text(subtitle)
-                    .font(.app(11, weight: .medium))
+                    .font(.app(11.5, weight: .medium))
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
             }
 
             Spacer(minLength: 4)
+
+            if isTheaterMode {
+                Button {
+                    showEpisodeSheet = true
+                } label: {
+                    Image(systemName: "list.bullet.rectangle")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(width: 36, height: 36)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Серии и озвучка")
+            }
 
             if !alternativeEpisodeVideos.isEmpty {
                 Button {
@@ -159,69 +251,207 @@ struct PlayerView: View {
                         Image(systemName: "arrow.triangle.2.circlepath")
                             .font(.system(size: 11, weight: .bold))
                         Text("Плеер")
-                            .font(.app(10, weight: .bold))
+                            .font(.app(11, weight: .bold))
                             .lineLimit(1)
                     }
                     .foregroundStyle(Theme.textPrimary)
-                    .padding(.horizontal, 9)
+                    .padding(.horizontal, 10)
                     .frame(height: 36)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(Color.white.opacity(0.12))
-                    )
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Переключить на другой плеер")
             }
 
-            sleepTimerMenu
-
-            Menu {
-                if !alternativeEpisodeVideos.isEmpty {
-                    Menu {
-                        ForEach(alternativeEpisodeVideos) { alt in
-                            Button {
-                                switchToPlayer(alt)
-                            } label: {
-                                Text("\(alt.playerName) · \(alt.dubbingName)")
-                            }
-                        }
-                    } label: {
-                        Label("Выбрать другой плеер", systemImage: "arrow.triangle.2.circlepath")
-                    }
-                }
-
-                if let siteURL = anime.siteURL {
-                    Link(destination: siteURL) {
-                        Label("Открыть на сайте", systemImage: "safari")
-                    }
-                }
-
-                if let url = selectedVideo?.playableURL {
-                    Button {
-                        UIPasteboard.general.string = url.absoluteString
-                    } label: {
-                        Label("Скопировать ссылку плеера", systemImage: "doc.on.doc")
-                    }
-                }
+            Button {
+                isTheaterMode.toggle()
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Theme.textPrimary)
+                Image(systemName: isTheaterMode ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(isTheaterMode ? Theme.brand : Theme.textPrimary)
                     .frame(width: 36, height: 36)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(Color.white.opacity(0.12))
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(
+                        Circle().stroke(
+                            isTheaterMode ? Theme.brand.opacity(0.55) : Color.white.opacity(0.12),
+                            lineWidth: 1
+                        )
                     )
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isTheaterMode ? "Выйти из режима кинотеатра" : "Режим кинотеатра")
+
+            sleepTimerMenu
+
+            moreActionsMenu
         }
         .padding(.horizontal, Theme.contentPadding)
         .padding(.top, 8)
-        .padding(.bottom, 9)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Theme.brand)
-                .frame(height: 2)
+        .padding(.bottom, 6)
+    }
+
+    private var landscapeHUD: some View {
+        HStack {
+            if isLandscapeHUDVisible {
+                HStack(spacing: 8) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .frame(width: 34, height: 34)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(anime.title)
+                            .font(.app(13, weight: .bold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(1)
+                        Text(subtitle)
+                            .font(.app(10.5, weight: .medium))
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    if let prev = previousVideo {
+                        Button {
+                            selectVideo(prev.videoID)
+                        } label: {
+                            Image(systemName: "backward.end.fill")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(Theme.textPrimary)
+                                .frame(width: 34, height: 34)
+                                .background(.ultraThinMaterial, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if let next = nextVideo {
+                        Button {
+                            selectVideo(next.videoID)
+                        } label: {
+                            Image(systemName: "forward.end.fill")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(Theme.textPrimary)
+                                .frame(width: 34, height: 34)
+                                .background(.ultraThinMaterial, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button {
+                        showEpisodeSheet = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "list.bullet.rectangle")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("Серии")
+                                .font(.app(11, weight: .semibold))
+                        }
+                        .foregroundStyle(Theme.textPrimary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 34)
+                        .background(.ultraThinMaterial, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    if !alternativeEpisodeVideos.isEmpty {
+                        Button {
+                            switchToAlternativePlayer()
+                        } label: {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(Theme.textPrimary)
+                                .frame(width: 34, height: 34)
+                                .background(.ultraThinMaterial, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    sleepTimerMenu
+                    moreActionsMenu
+
+                    Button {
+                        isLandscapeHUDVisible = false
+                    } label: {
+                        Image(systemName: "chevron.up")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Theme.textSecondary)
+                            .frame(width: 32, height: 34)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Скрыть панель")
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                .transition(.move(edge: .top).combined(with: .opacity))
+            } else {
+                Spacer()
+                Button {
+                    isLandscapeHUDVisible = true
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(width: 36, height: 28)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Показать панель")
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+    }
+
+    private var moreActionsMenu: some View {
+        Menu {
+            if !alternativeEpisodeVideos.isEmpty {
+                Menu {
+                    ForEach(alternativeEpisodeVideos) { alt in
+                        Button {
+                            switchToPlayer(alt)
+                        } label: {
+                            let cleanDub = VideoGrouping.cleanLabel(alt.dubbingName, removingPrefixes: ["Озвучка "])
+                            let cleanPl = VideoGrouping.cleanLabel(alt.playerName, removingPrefixes: ["Плеер "])
+                            Text("\(cleanPl) · \(cleanDub)")
+                        }
+                    }
+                } label: {
+                    Label("Выбрать другой плеер", systemImage: "arrow.triangle.2.circlepath")
+                }
+            }
+
+            if let siteURL = anime.siteURL {
+                Link(destination: siteURL) {
+                    Label("Открыть на сайте", systemImage: "safari")
+                }
+            }
+
+            if let url = selectedVideo?.playableURL {
+                Button {
+                    UIPasteboard.general.string = url.absoluteString
+                } label: {
+                    Label("Скопировать ссылку плеера", systemImage: "doc.on.doc")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .frame(width: 36, height: 36)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 1))
         }
     }
 
@@ -259,16 +489,20 @@ struct PlayerView: View {
                     .font(.system(size: 13, weight: .semibold))
                 if let label = sleepBadgeLabel {
                     Text(label)
-                        .font(.app(9.5, weight: .bold))
+                        .font(.app(10, weight: .bold))
                         .lineLimit(1)
                 }
             }
             .foregroundStyle(sleepMode == .off ? Theme.textPrimary : Theme.brand)
-            .padding(.horizontal, sleepBadgeLabel == nil ? 0 : 8)
+            .padding(.horizontal, sleepBadgeLabel == nil ? 0 : 9)
             .frame(minWidth: 36, minHeight: 36)
             .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(sleepMode == .off ? Color.white.opacity(0.12) : Theme.brand.opacity(0.18))
+                Capsule()
+                    .fill(sleepMode == .off ? AnyShapeStyle(Material.ultraThinMaterial) : AnyShapeStyle(Theme.brand.opacity(0.20)))
+            )
+            .overlay(
+                Capsule()
+                    .stroke(sleepMode == .off ? Color.white.opacity(0.12) : Theme.brand.opacity(0.5), lineWidth: 1)
             )
         }
         .accessibilityLabel("Режим сна")
@@ -354,9 +588,18 @@ struct PlayerView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .aspectRatio(16.0 / 9.0, contentMode: .fit)
-        .frame(maxWidth: .infinity)
-        .clipped()
+        .frame(maxWidth: .infinity, maxHeight: isCompactHeight ? .infinity : nil)
+        .aspectRatio(stageAspectRatio, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: isFullStage ? 0 : 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: isFullStage ? 0 : 16, style: .continuous)
+                .stroke(isFullStage ? Color.clear : Color.white.opacity(0.10), lineWidth: 1)
+        )
+        .shadow(
+            color: isFullStage ? .clear : ambientColor.opacity(0.24),
+            radius: 20,
+            y: 8
+        )
         .animation(.easeInOut(duration: 0.2), value: countdown)
         .animation(.easeInOut(duration: 0.2), value: canSkipOpening)
         .animation(.easeInOut(duration: 0.2), value: canSkipEnding)
@@ -400,21 +643,19 @@ struct PlayerView: View {
             skipOpening()
         } label: {
             HStack(spacing: 6) {
-                Text("ПРОПУСТИТЬ ОПЕНИНГ")
-                    .font(.app(9, weight: .bold))
-                    .tracking(0.4)
+                Text("Пропустить опенинг")
+                    .font(.app(11.5, weight: .bold))
 
                 Image(systemName: "forward.end.fill")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
             }
-            .foregroundStyle(Theme.onAccent)
-            .padding(.horizontal, 11)
-            .frame(height: 30)
-            .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(Theme.accent)
-            )
-            .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .background(.ultraThinMaterial, in: Capsule())
+            .background(Capsule().fill(Theme.brand.opacity(0.75)))
+            .overlay(Capsule().stroke(Color.white.opacity(0.24), lineWidth: 1))
+            .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Пропустить опенинг")
@@ -496,21 +737,19 @@ struct PlayerView: View {
             skipEnding()
         } label: {
             HStack(spacing: 6) {
-                Text("ПРОПУСТИТЬ ЭНДИНГ")
-                    .font(.app(9, weight: .bold))
-                    .tracking(0.4)
+                Text("Пропустить эндинг")
+                    .font(.app(11.5, weight: .bold))
 
                 Image(systemName: "forward.end.fill")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
             }
-            .foregroundStyle(Theme.onAccent)
-            .padding(.horizontal, 11)
-            .frame(height: 30)
-            .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(Theme.accent)
-            )
-            .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .background(.ultraThinMaterial, in: Capsule())
+            .background(Capsule().fill(Theme.brand.opacity(0.75)))
+            .overlay(Capsule().stroke(Color.white.opacity(0.24), lineWidth: 1))
+            .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Пропустить эндинг")
@@ -522,19 +761,17 @@ struct PlayerView: View {
                 playNextEpisode()
             } label: {
                 HStack(spacing: 6) {
-                    Text(nextVideo.flatMap(\.episodeNumber).map { "СЛЕДУЮЩАЯ СЕРИЯ · \($0)" } ?? "СЛЕДУЮЩАЯ СЕРИЯ")
-                        .font(.app(9.5, weight: .bold))
-                        .tracking(0.4)
+                    Text(nextVideo.flatMap(\.episodeNumber).map { "Следующая серия · \($0)" } ?? "Следующая серия")
+                        .font(.app(11.5, weight: .bold))
                     Image(systemName: "forward.fill")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                 }
-                .foregroundStyle(Theme.onAccent)
-                .padding(.horizontal, 11)
-                .frame(height: 30)
-                .background(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(Theme.accent)
-                )
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .background(.ultraThinMaterial, in: Capsule())
+                .background(Capsule().fill(Theme.brand.opacity(0.82)))
+                .overlay(Capsule().stroke(Color.white.opacity(0.24), lineWidth: 1))
             }
             .buttonStyle(.plain)
 
@@ -542,32 +779,26 @@ struct PlayerView: View {
                 dismissedEndingPrompt = true
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(width: 28, height: 30)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(Color.black.opacity(0.78))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .stroke(Theme.stroke, lineWidth: 1)
-                    )
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .frame(width: 32, height: 34)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.16), lineWidth: 1))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Скрыть кнопку следующей серии")
         }
-        .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+        .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
     }
 
     private var sleepNoticeBanner: some View {
         HStack(spacing: 8) {
             Image(systemName: "moon.fill")
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(Theme.brand)
 
             Text("Режим сна: воспроизведение остановлено")
-                .font(.app(10, weight: .semibold))
+                .font(.app(11.5, weight: .semibold))
                 .foregroundStyle(Theme.textPrimary)
 
             Spacer(minLength: 4)
@@ -576,20 +807,17 @@ struct PlayerView: View {
                 sleepTriggeredNotice = false
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(Theme.textSecondary)
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color.black.opacity(0.88))
-        )
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .stroke(Theme.brand.opacity(0.65), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Theme.brand.opacity(0.55), lineWidth: 1)
         )
         .frame(maxWidth: 360)
     }
@@ -614,186 +842,207 @@ struct PlayerView: View {
     private func autoNextOverlay(countdown: Int) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(nextVideo.flatMap { $0.episodeNumber }.map { "СЕРИЯ \($0)" } ?? "СЛЕДУЮЩАЯ СЕРИЯ")
-                    .font(.app(9, weight: .bold))
-                    .tracking(0.5)
+                Text(nextVideo.flatMap { $0.episodeNumber }.map { "Серия \($0)" } ?? "Следующая серия")
+                    .font(.app(10.5, weight: .bold))
                     .foregroundStyle(Theme.brand)
 
                 Text("Автопереход через \(countdown)…")
-                    .font(.app(11, weight: .semibold))
+                    .font(.app(12.5, weight: .semibold))
                     .foregroundStyle(Theme.textPrimary)
             }
 
             Spacer(minLength: 4)
 
-            Button("ОТМЕНА") {
+            Button("Отмена") {
                 cancelAutoNext()
             }
-            .font(.app(9, weight: .bold))
+            .font(.app(11.5, weight: .semibold))
             .foregroundStyle(Theme.textSecondary)
             .buttonStyle(.plain)
 
             Button {
                 playNextEpisode()
             } label: {
-                Text("СМОТРЕТЬ")
-                    .font(.app(9, weight: .bold))
-                    .tracking(0.3)
-                    .foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(Theme.accent)
-                    )
+                Text("Смотреть")
+                    .font(.app(11.5, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: 30)
+                    .background(Capsule().fill(Theme.brand))
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color.black.opacity(0.88))
-        )
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .stroke(Theme.brand.opacity(0.65), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Theme.brand.opacity(0.55), lineWidth: 1)
         )
         .frame(maxWidth: 430)
     }
 
     // MARK: - Episode controls
 
+    private var episodeQuickBar: some View {
+        HStack(spacing: 8) {
+            Button {
+                if let prev = previousVideo {
+                    selectVideo(prev.videoID)
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11, weight: .bold))
+                    Text("Пред.")
+                        .font(.app(12, weight: .semibold))
+                }
+                .foregroundStyle(previousVideo == nil ? Theme.textTertiary : Theme.textPrimary)
+                .padding(.horizontal, 11)
+                .frame(height: 34)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .disabled(previousVideo == nil)
+
+            Spacer(minLength: 4)
+
+            VStack(spacing: 1) {
+                Text(selectedVideo.map { episodeTitle(for: $0) } ?? "Плеер")
+                    .font(.app(13.5, weight: .bold))
+                    .foregroundStyle(Theme.textPrimary)
+
+                HStack(spacing: 5) {
+                    if let group = currentGroup {
+                        Text("\(group.cleanDubbing) · \(group.cleanPlayer)")
+                    }
+                    if let duration = selectedVideo?.durationText {
+                        Text("· \(duration)")
+                    }
+                }
+                .font(.app(10.5, weight: .medium))
+                .foregroundStyle(Theme.textTertiary)
+                .lineLimit(1)
+            }
+
+            Spacer(minLength: 4)
+
+            Button {
+                if let next = nextVideo {
+                    selectVideo(next.videoID)
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text("След.")
+                        .font(.app(12, weight: .semibold))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                }
+                .foregroundStyle(nextVideo == nil ? Theme.textTertiary : Color.white)
+                .padding(.horizontal, 11)
+                .frame(height: 34)
+                .background(
+                    Capsule()
+                        .fill(nextVideo == nil ? AnyShapeStyle(Material.ultraThinMaterial) : AnyShapeStyle(Theme.brand))
+                )
+                .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .disabled(nextVideo == nil)
+        }
+    }
+
     private var controls: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(selectedVideo.map { episodeTitle(for: $0) } ?? "Плеер")
-                            .font(.app(17, weight: .bold))
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 18) {
+                if !groups.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Озвучка и плеер")
+                                .font(.app(15, weight: .bold))
+                                .foregroundStyle(Theme.textPrimary)
+                            Spacer()
+                        }
+                        .padding(.horizontal, Theme.contentPadding)
+
+                        DubbingAndPlayerPicker(
+                            groups: groups,
+                            selectedGroup: currentGroup,
+                            currentEpisodeNumber: selectedVideo?.episodeNumber,
+                            onSelectGroup: { select($0) }
+                        )
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Text("Серии")
+                            .font(.app(15, weight: .bold))
                             .foregroundStyle(Theme.textPrimary)
 
                         if let group = currentGroup {
-                            Text("\(group.dubbing.uppercased()) · \(group.player.uppercased())")
-                                .font(.app(9, weight: .semibold))
-                                .tracking(0.3)
-                                .foregroundStyle(Theme.textTertiary)
+                            Text("\(group.episodeCount)")
+                                .font(.app(11.5, weight: .bold))
+                                .foregroundStyle(Theme.brand)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Theme.brand.opacity(0.16)))
                         }
+
+                        Spacer()
                     }
-
-                    Spacer()
-
-                    if let video = selectedVideo, let duration = video.durationText {
-                        MetaChip(text: duration, icon: "clock")
-                    }
-                }
-
-                if groups.count > 1 {
-                    groupSelector
-                }
-
-                HStack(spacing: 8) {
-                    Rectangle()
-                        .fill(Theme.brand)
-                        .frame(width: 3, height: 17)
-
-                    Text("СЕРИИ")
-                        .font(.app(12, weight: .bold))
-                        .tracking(0.6)
-                        .foregroundStyle(Theme.textPrimary)
 
                     if let group = currentGroup {
-                        Text("\(group.episodeCount)")
-                            .font(.app(10, weight: .semibold))
-                            .foregroundStyle(Theme.textTertiary)
+                        episodeGrid(for: group)
+                    } else {
+                        Text("Серии пока не добавлены.")
+                            .font(.app(12.5, weight: .medium))
+                            .foregroundStyle(Theme.textSecondary)
                     }
-
-                    Spacer()
                 }
-
-                if let group = currentGroup {
-                    episodeGrid(for: group)
-                } else {
-                    Text("Серии пока не добавлены.")
-                        .font(.app(12, weight: .medium))
-                        .foregroundStyle(Theme.textSecondary)
-                }
-
-                if let next = nextVideo {
-                    Button {
-                        selectVideo(next.videoID)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "forward.fill")
-                                .font(.system(size: 11, weight: .bold))
-                            Text("СЛЕДУЮЩАЯ СЕРИЯ")
-                                .font(.app(10, weight: .bold))
-                                .tracking(0.5)
-                            Spacer()
-                            if let number = next.episodeNumber {
-                                Text("\(number)")
-                                    .font(.app(11, weight: .bold))
-                            }
-                        }
-                        .foregroundStyle(Theme.textPrimary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 11)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Theme.surface)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .stroke(Theme.stroke, lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
+                .padding(.horizontal, Theme.contentPadding)
 
                 footer
+                    .padding(.horizontal, Theme.contentPadding)
             }
-            .padding(Theme.contentPadding)
-            .padding(.bottom, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 24)
         }
-        .background(Color.black)
     }
 
-    private var groupSelector: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(groups) { group in
-                    let isSelected = currentGroup?.id == group.id
-
-                    Button {
-                        select(group)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(group.dubbing)
-                                .font(.app(11, weight: .semibold))
-                                .foregroundStyle(isSelected ? Color.white : Theme.textPrimary)
-                                .lineLimit(1)
-
-                            Text(group.player.uppercased())
-                                .font(.app(8, weight: .regular))
-                                .tracking(0.3)
-                                .foregroundStyle(isSelected ? Color.white.opacity(0.7) : Theme.textTertiary)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(isSelected ? Theme.brand : Theme.surface)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .stroke(isSelected ? Color.clear : Theme.stroke, lineWidth: 1)
+    private var episodeAndDubbingSheet: some View {
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    if !groups.isEmpty {
+                        DubbingAndPlayerPicker(
+                            groups: groups,
+                            selectedGroup: currentGroup,
+                            currentEpisodeNumber: selectedVideo?.episodeNumber,
+                            onSelectGroup: { select($0) }
                         )
                     }
-                    .buttonStyle(.plain)
+
+                    if let group = currentGroup {
+                        episodeGrid(for: group)
+                            .padding(.horizontal, Theme.contentPadding)
+                    }
+                }
+                .padding(.vertical, 16)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Серии и озвучка")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Готово") {
+                        showEpisodeSheet = false
+                    }
                 }
             }
         }
+        .preferredColorScheme(.dark)
     }
 
     private func episodeGrid(for group: VideoGroup) -> some View {
@@ -810,10 +1059,13 @@ struct PlayerView: View {
 
                 Button {
                     selectVideo(video.videoID)
+                    if showEpisodeSheet {
+                        showEpisodeSheet = false
+                    }
                 } label: {
                     ZStack(alignment: .topTrailing) {
                         Text(episodeNumberLabel(for: video))
-                            .font(.app(12, weight: .semibold))
+                            .font(.app(12.5, weight: .semibold))
                             .foregroundStyle(isSelected ? Color.white : Theme.textPrimary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -821,19 +1073,19 @@ struct PlayerView: View {
                             Image(systemName: "checkmark")
                                 .font(.system(size: 7, weight: .black))
                                 .foregroundStyle(Theme.background)
-                                .frame(width: 12, height: 12)
+                                .frame(width: 13, height: 13)
                                 .background(Circle().fill(Theme.success))
                                 .padding(4)
                         }
                     }
-                    .frame(height: 42)
+                    .frame(height: 44)
                     .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(isSelected ? Theme.brand : Theme.surface)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(isSelected ? Theme.brand : Theme.surfaceElevated.opacity(0.85))
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .stroke(isSelected ? Color.clear : Theme.stroke, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(isSelected ? Color.white.opacity(0.24) : Color.white.opacity(0.08), lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)
@@ -842,9 +1094,9 @@ struct PlayerView: View {
     }
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Видео воспроизводится сторонним плеером. Если серия не загрузилась, попробуйте другую озвучку или откройте страницу аниме на сайте.")
-                .font(.app(10, weight: .regular))
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Если плеер тормозит или не загружается, переключите источник выше или в шапке кнопкой «Плеер».")
+                .font(.app(11.5, weight: .regular))
                 .foregroundStyle(Theme.textTertiary)
                 .lineSpacing(3)
 
@@ -852,15 +1104,26 @@ struct PlayerView: View {
                 Link(destination: siteURL) {
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.up.right.square")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                         Text("Открыть на yummyani.me")
-                            .font(.app(11, weight: .semibold))
+                            .font(.app(12, weight: .semibold))
                     }
                     .foregroundStyle(Theme.textSecondary)
                 }
             }
         }
-        .padding(.top, 4)
+        .padding(14)
+        .glassCard(cornerRadius: 14)
+    }
+
+    private var previousVideo: Video? {
+        guard let group = currentGroup,
+              let selectedVideo,
+              let index = group.videos.firstIndex(where: { $0.videoID == selectedVideo.videoID }),
+              index > 0 else {
+            return nil
+        }
+        return group.videos[index - 1]
     }
 
     private var nextVideo: Video? {

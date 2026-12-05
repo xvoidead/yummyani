@@ -112,7 +112,11 @@ struct AnimeDetailView: View {
             PlayerView(
                 anime: viewModel.anime,
                 videos: viewModel.videos,
-                initialVideoID: request.videoID
+                initialVideoID: request.videoID,
+                ambientColor: ambientColor,
+                onVideoSelected: { videoID in
+                    viewModel.syncSelectedGroup(forVideoID: videoID)
+                }
             )
         }
     }
@@ -673,8 +677,8 @@ struct AnimeDetailView: View {
                 Spacer()
 
                 if !viewModel.videos.isEmpty {
-                    let variants = viewModel.groups.count
-                    Text("\(variants) \(Formatters.plural(variants, one: "вариант", few: "варианта", many: "вариантов"))")
+                    let dubbingCount = viewModel.dubbings.count
+                    Text("\(dubbingCount) \(Formatters.plural(dubbingCount, one: "озвучка", few: "озвучки", many: "озвучек"))")
                         .font(.app(11.5, weight: .medium))
                         .foregroundStyle(Theme.textTertiary)
                 }
@@ -707,52 +711,17 @@ struct AnimeDetailView: View {
                 .surfaceCard()
                 .padding(.horizontal, Theme.contentPadding)
             } else {
-                if viewModel.groups.count > 1 {
-                    translationSelector
-                }
+                DubbingAndPlayerPicker(
+                    groups: viewModel.groups,
+                    selectedGroup: viewModel.selectedGroup,
+                    currentEpisodeNumber: library.lastEpisode(for: anime.id)?.episodeNumber,
+                    onSelectGroup: { viewModel.selectGroup($0) }
+                )
 
                 if let group = viewModel.selectedGroup {
                     episodeGrid(for: group)
                 }
             }
-        }
-    }
-
-    private var translationSelector: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(viewModel.groups) { group in
-                    let isSelected = viewModel.selectedGroup?.id == group.id
-
-                    Button {
-                        viewModel.selectGroup(group)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(group.dubbing)
-                                .font(.app(12.5, weight: .semibold))
-                                .foregroundStyle(isSelected ? Color.white : Theme.textPrimary)
-                                .lineLimit(1)
-
-                            Text(group.player)
-                                .font(.app(10, weight: .medium))
-                                .foregroundStyle(isSelected ? Color.white.opacity(0.75) : Theme.textTertiary)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(isSelected ? Theme.brand : Theme.surface)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(isSelected ? Color.clear : Theme.stroke, lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, Theme.contentPadding)
         }
     }
 
@@ -788,14 +757,14 @@ struct AnimeDetailView: View {
                                 .padding(4)
                         }
                     }
-                    .frame(height: 44)
+                    .frame(height: 46)
                     .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(isLastWatched ? Theme.brand.opacity(0.14) : Theme.surface)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(isLastWatched ? Theme.brand.opacity(0.18) : Theme.surfaceElevated.opacity(0.85))
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(isLastWatched ? Theme.brand.opacity(0.7) : Theme.stroke, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(isLastWatched ? Theme.brand.opacity(0.75) : Color.white.opacity(0.08), lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)

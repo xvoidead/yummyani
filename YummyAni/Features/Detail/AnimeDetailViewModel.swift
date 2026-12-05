@@ -27,6 +27,10 @@ final class AnimeDetailViewModel: ObservableObject {
         VideoGrouping.groups(from: videos)
     }
 
+    var dubbings: [DubbingOption] {
+        VideoGrouping.dubbings(from: groups)
+    }
+
     var selectedGroup: VideoGroup? {
         let allGroups = groups
         if let selectedGroupID, let match = allGroups.first(where: { $0.id == selectedGroupID }) {
@@ -116,5 +120,11 @@ final class AnimeDetailViewModel: ObservableObject {
 
     func selectGroup(_ group: VideoGroup) {
         selectedGroupID = group.id
+    }
+
+    func syncSelectedGroup(forVideoID videoID: Int) {
+        if let match = VideoGrouping.group(containing: videoID, in: groups) {
+            selectedGroupID = match.id
+        }
     }
 }

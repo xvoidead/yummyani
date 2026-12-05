@@ -751,11 +751,30 @@ struct InlineErrorView: View {
 
 struct SiteLogo: View {
     var body: some View {
-        Image("SiteLogo")
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .frame(height: 30)
-            .accessibilityLabel("YummyAnime")
+        HStack(spacing: 10) {
+            Image("BrandMark")
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 34, height: 34)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                )
+                .shadow(color: Theme.brand.opacity(0.28), radius: 8, y: 2)
+
+            HStack(spacing: 0) {
+                Text("Yummy")
+                    .foregroundStyle(Theme.textPrimary)
+                Text("Anime")
+                    .foregroundStyle(Theme.brand)
+            }
+            .font(.app(20, weight: .bold))
+            .tracking(-0.4)
+            .lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("YummyAnime")
     }
 }
 
@@ -777,13 +796,13 @@ struct SiteTopBar: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.textPrimary)
                     Text("Поиск")
-                        .font(.app(12.5, weight: .semibold))
+                        .font(.app(13, weight: .semibold))
                         .foregroundStyle(Theme.textSecondary)
                 }
-                .padding(.horizontal, 12)
-                .frame(height: 34)
-                .background(Capsule().fill(Theme.surfaceRaised))
-                .overlay(Capsule().stroke(Theme.stroke, lineWidth: 1))
+                .padding(.horizontal, 13)
+                .frame(height: 36)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Поиск в каталоге")
@@ -797,14 +816,22 @@ struct SiteTopBar: View {
         .padding(.horizontal, Theme.contentPadding)
         .padding(.vertical, 10)
         .background(
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .overlay(Color.black.opacity(0.52))
-                .overlay(alignment: .bottom) {
-                    Rectangle()
-                        .fill(Theme.stroke)
-                        .frame(height: 0.5)
-                }
+            ZStack(alignment: .bottom) {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        LinearGradient(
+                            colors: [Color.black.opacity(0.62), Color.black.opacity(0.28)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .ignoresSafeArea(edges: .top)
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.06))
+                    .frame(height: 0.5)
+            }
         )
     }
 
@@ -813,27 +840,27 @@ struct SiteTopBar: View {
         if let profile = account.profile {
             if let avatar = account.avatarDisplayURL {
                 RemoteImage(url: avatar)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 36, height: 36)
                     .clipShape(Circle())
-                    .overlay(Circle().stroke(Theme.brand, lineWidth: 1.5))
+                    .overlay(Circle().stroke(Theme.brand.opacity(0.85), lineWidth: 1.5))
             } else {
                 Text(profile.initials)
-                    .font(.app(12, weight: .bold))
+                    .font(.app(12.5, weight: .bold))
                     .foregroundStyle(Theme.textPrimary)
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(Theme.surfaceRaised))
-                    .overlay(Circle().stroke(Theme.brand, lineWidth: 1.5))
+                    .frame(width: 36, height: 36)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().stroke(Theme.brand.opacity(0.85), lineWidth: 1.5))
             }
         } else if account.isRestoring {
             ProgressView()
                 .tint(Theme.accent)
-                .frame(width: 56, height: 34)
+                .frame(width: 56, height: 36)
         } else {
             Text("Войти")
-                .font(.app(12, weight: .bold))
+                .font(.app(12.5, weight: .bold))
                 .foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 14)
-                .frame(height: 34)
+                .frame(height: 36)
                 .background(Capsule().fill(Theme.accentGradient))
                 .accentGlow(radius: 10, intensity: 0.25)
         }
