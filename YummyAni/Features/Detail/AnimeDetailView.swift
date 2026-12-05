@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 struct AnimeDetailView: View {
     @EnvironmentObject private var library: LibraryStore
@@ -62,6 +63,12 @@ struct AnimeDetailView: View {
                         Link(destination: siteURL) {
                             Label("Открыть на сайте", systemImage: "safari")
                         }
+                    }
+
+                    Button {
+                        UIPasteboard.general.string = "yummyani://anime/\(anime.id)"
+                    } label: {
+                        Label("Скопировать ссылку приложения", systemImage: "link")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -202,8 +209,10 @@ struct AnimeDetailView: View {
                         Image(systemName: "play.fill")
                             .font(.system(size: 12, weight: .bold))
                         Text(watchButtonTitle.uppercased())
-                            .font(.app(13, weight: .bold))
-                            .tracking(0.8)
+                            .font(.app(12, weight: .bold))
+                            .tracking(0.6)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.68)
                     }
                 }
                 .foregroundStyle(Theme.onAccent)
@@ -269,15 +278,41 @@ struct AnimeDetailView: View {
     }
 
     private var watchButtonTitle: String {
-        if !viewModel.videos.isEmpty, library.lastEpisode(for: anime.id) != nil {
-            return "Продолжить"
+        if let time = resumeTimeLabel {
+            return "Продолжить с \(time)"
+        }
+        if let entry = library.lastEpisode(for: anime.id),
+           entry.isFinished,
+           let index = viewModel.videos.firstIndex(where: { $0.videoID == entry.videoID }),
+           index + 1 < viewModel.videos.count {
+            return "Следующая серия"
         }
         return "Смотреть"
     }
 
+    private var resumeTimeLabel: String? {
+        guard let entry = library.lastEpisode(for: anime.id),
+              let seconds = entry.resumeSeconds else {
+            return nil
+        }
+        return Formatters.playbackTime(seconds)
+    }
+
+    private var playbackStartVideoID: Int? {
+        guard let entry = library.lastEpisode(for: anime.id) else { return nil }
+
+        if entry.isFinished,
+           let index = viewModel.videos.firstIndex(where: { $0.videoID == entry.videoID }),
+           index + 1 < viewModel.videos.count {
+            return viewModel.videos[index + 1].videoID
+        }
+
+        return entry.videoID
+    }
+
     private func startWatching() {
         guard !viewModel.videos.isEmpty else { return }
-        playbackRequest = PlaybackRequest(videoID: library.lastEpisode(for: anime.id)?.videoID)
+        playbackRequest = PlaybackRequest(videoID: playbackStartVideoID)
     }
 
     // MARK: - Description

@@ -11,6 +11,13 @@ final class AccountStore: ObservableObject {
     @Published private(set) var profileError: String?
     @Published private(set) var loginError: String?
     @Published private(set) var syncError: String?
+    @Published private(set) var isSavingProfile = false
+    @Published private(set) var isUpdatingAvatar = false
+    @Published private(set) var profileSaveError: String?
+    @Published private(set) var avatarError: String?
+    /// Увеличивается после смены аватара, чтобы SwiftUI перезагрузил картинку
+    /// даже если сервер вернул тот же адрес файла.
+    @Published private(set) var avatarVersion = 0
 
     private let api = APIClient.shared
     private var didRestore = false
@@ -21,6 +28,21 @@ final class AccountStore: ObservableObject {
 
     var displayName: String {
         profile?.nickname ?? "YummyAnime"
+    }
+
+    /// Аватар с версионным параметром: после загрузки нового фото адрес
+    /// остаётся прежним, но кэш изображений получает новый ключ.
+    var avatarDisplayURL: URL? {
+        guard let url = profile?.avatarURL else { return nil }
+        guard avatarVersion > 0,
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return url
+        }
+        var items = components.queryItems ?? []
+        items.removeAll(where: { $0.name == "v" })
+        items.append(URLQueryItem(name: "v", value: String(avatarVersion)))
+        components.queryItems = items
+        return components.url ?? url
     }
 
     /// Восстанавливаем сессию один раз при запуске приложения.
@@ -81,6 +103,9 @@ final class AccountStore: ObservableObject {
         profile = nil
         profileError = nil
         syncError = nil
+        profileSaveError = nil
+        avatarError = nil
+        avatarVersion = 0
     }
 
     func refreshProfile() async {
@@ -88,6 +113,88 @@ final class AccountStore: ObservableObject {
         isRestoring = true
         defer { isRestoring = false }
         await loadProfile(clearSessionOnUnauthorized: true)
+    }
+
+    /// Сохраняет профиль: сначала настройки, затем никнейм, после чего
+    /// перечитывает профиль, чтобы экран показывал данные сервера.
+    @discardableResult
+    func saveProfile(_ draft: ProfileEditDraft) async -> Bool {
+        guard let userID = profile?.id else {
+            profileSaveError = "Профиль ещё не загружен. Попробуйте обновить экран."
+            return false
+        }
+
+        let nickname = draft.nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !nickname.isEmpty else {
+            profileSaveError = "Никнейм не может быть пустым."
+            return false
+        }
+
+        isSavingProfile = true
+        profileSaveError = nil
+        defer { isSavingProfile = false }
+
+        do {
+            try await api.updateProfileSettings(draft.settingsPayload)
+            if nickname != profile?.nickname {
+                try await api.updateNickname(userID: userID, nickname: nickname)
+            }
+            profile = try await api.profile()
+            profileError = nil
+            return true
+        } catch {
+            profileSaveError = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    func uploadAvatar(_ data: Data) async -> Bool {
+        guard let userID = profile?.id else { return false }
+        guard !data.isEmpty else {
+            avatarError = "Не удалось подготовить изображение."
+            return false
+        }
+
+        isUpdatingAvatar = true
+        avatarError = nil
+        defer { isUpdatingAvatar = false }
+
+        do {
+            try await api.uploadAvatar(userID: userID, data: data)
+            URLCache.shared.removeAllCachedResponses()
+            profile = try await api.profile()
+            avatarVersion += 1
+            return true
+        } catch {
+            avatarError = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    func removeAvatar() async -> Bool {
+        guard let userID = profile?.id else { return false }
+
+        isUpdatingAvatar = true
+        avatarError = nil
+        defer { isUpdatingAvatar = false }
+
+        do {
+            try await api.deleteAvatar(userID: userID)
+            URLCache.shared.removeAllCachedResponses()
+            profile = try await api.profile()
+            avatarVersion += 1
+            return true
+        } catch {
+            avatarError = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return false
+        }
+    }
+
+    func clearProfileEditErrors() {
+        profileSaveError = nil
+        avatarError = nil
     }
 
     func fetchAccountFavorites() async -> [StoredAnime]? {

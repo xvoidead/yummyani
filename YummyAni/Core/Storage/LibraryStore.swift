@@ -96,6 +96,8 @@ final class LibraryStore: ObservableObject {
 
     func recordWatch(animeID: Int, title: String, animeURL: String?, posterURL: URL?, video: Video) {
         guard let episode = video.episodeNumber else { return }
+        let previous = history.first(where: { $0.animeID == animeID })
+        let sameVideo = previous?.videoID == video.videoID
         let entry = HistoryEntry(
             animeID: animeID,
             title: title,
@@ -103,10 +105,61 @@ final class LibraryStore: ObservableObject {
             posterURL: posterURL?.absoluteString,
             episodeNumber: episode,
             videoID: video.videoID,
-            updatedAt: Date()
+            updatedAt: Date(),
+            position: sameVideo ? previous?.position : 0,
+            duration: video.duration ?? (sameVideo ? previous?.duration : nil)
         )
         history.removeAll(where: { $0.animeID == animeID })
         history.insert(entry, at: 0)
+        if history.count > 40 {
+            history = Array(history.prefix(40))
+        }
+        saveHistory()
+    }
+
+    /// Сохраняет текущую позицию просмотра. Вызывается плеером не чаще
+    /// нескольких раз в секунду, поэтому запись в UserDefaults остаётся дешёвой.
+    func updateProgress(
+        animeID: Int,
+        title: String,
+        animeURL: String?,
+        posterURL: URL?,
+        video: Video,
+        position: Double,
+        duration: Double?
+    ) {
+        guard position.isFinite, position >= 0, let episode = video.episodeNumber else { return }
+
+        let seconds = max(0, Int(position.rounded()))
+        let total: Int?
+        if let duration, duration.isFinite, duration > 0 {
+            total = Int(duration.rounded())
+        } else {
+            total = video.duration
+        }
+
+        let entry = HistoryEntry(
+            animeID: animeID,
+            title: title,
+            animeURL: animeURL,
+            posterURL: posterURL?.absoluteString,
+            episodeNumber: episode,
+            videoID: video.videoID,
+            updatedAt: Date(),
+            position: seconds,
+            duration: total
+        )
+
+        if let index = history.firstIndex(where: { $0.animeID == animeID }) {
+            history[index] = entry
+            if index != 0 {
+                history.remove(at: index)
+                history.insert(entry, at: 0)
+            }
+        } else {
+            history.insert(entry, at: 0)
+        }
+
         if history.count > 40 {
             history = Array(history.prefix(40))
         }
@@ -227,11 +280,35 @@ struct HistoryEntry: Codable, Identifiable, Hashable {
     let episodeNumber: Int
     let videoID: Int
     let updatedAt: Date
+    var position: Int? = nil
+    var duration: Int? = nil
 
-    var id: String { "\(animeID)-\(videoID)-\(updatedAt.timeIntervalSince1970)" }
+    /// Стабильный идентификатор: позиция обновляется во время просмотра
+    /// и не должна пересоздавать строку истории в SwiftUI.
+    var id: String { "\(animeID)-\(videoID)" }
 
     var posterRemoteURL: URL? {
         guard let posterURL else { return nil }
         return URL(string: posterURL)
+    }
+
+    /// Позиция, с которой имеет смысл продолжить. Для почти досмотренной
+    /// серии возвращаем nil, чтобы не открывать её на финальных секундах.
+    var resumeSeconds: Int? {
+        guard let position, position > 5 else { return nil }
+        if let duration, duration > 0, position >= duration - 8 {
+            return nil
+        }
+        return position
+    }
+
+    var isFinished: Bool {
+        guard let position, let duration, duration > 0 else { return false }
+        return position >= duration - 8
+    }
+
+    var progressFraction: Double {
+        guard let position, let duration, duration > 0 else { return 0 }
+        return min(1, max(0, Double(position) / Double(duration)))
     }
 }

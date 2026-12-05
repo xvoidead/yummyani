@@ -30,6 +30,23 @@ enum Formatters {
         return "\(minutes) мин"
     }
 
+    /// Время просмотра в формате 12:34 или 1:02:34.
+    static func playbackTime(_ seconds: Int?) -> String? {
+        guard let seconds, seconds >= 0 else { return nil }
+        let total = max(0, Int(seconds.rounded()))
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let remainder = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, remainder)
+        }
+        return String(format: "%d:%02d", minutes, remainder)
+    }
+
+    static func fullDate(_ date: Date) -> String {
+        fullDateFormatter.string(from: date)
+    }
+
     static func episodes(_ count: Int) -> String {
         "\(count) \(plural(count, one: "серия", few: "серии", many: "серий"))"
     }
@@ -110,6 +127,13 @@ enum Formatters {
         let formatter = DateFormatter()
         formatter.locale = ruLocale
         formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
+    private static let fullDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = ruLocale
+        formatter.dateFormat = "d MMMM yyyy"
         return formatter
     }()
 

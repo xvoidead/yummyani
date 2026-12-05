@@ -108,7 +108,7 @@ struct LibraryView: View {
         HStack(spacing: 10) {
             if let profile = account.profile {
                 Group {
-                    if let avatar = profile.avatarURL {
+                    if let avatar = account.avatarDisplayURL {
                         RemoteImage(url: avatar)
                     } else {
                         ZStack {
@@ -469,10 +469,15 @@ private struct HistoryRow: View {
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(2)
 
-                Text("СЕРИЯ \(entry.episodeNumber)")
-                    .font(.app(9, weight: .bold))
-                    .tracking(0.4)
-                    .foregroundStyle(Theme.brand)
+                Text(progressLabel)
+                    .font(.app(8.5, weight: .bold))
+                    .tracking(0.3)
+                    .foregroundStyle(entry.isFinished ? Theme.textTertiary : Theme.brand)
+                    .lineLimit(1)
+
+                if entry.progressFraction > 0 {
+                    PlaybackProgressBar(progress: entry.progressFraction)
+                }
 
                 Text((Formatters.relativeDayTitle(for: entry.updatedAt) + ", " + Formatters.time(entry.updatedAt)).uppercased())
                     .font(.app(8, weight: .regular))
@@ -489,5 +494,15 @@ private struct HistoryRow: View {
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .surfaceCard()
+    }
+
+    private var progressLabel: String {
+        if let seconds = entry.resumeSeconds, let time = Formatters.playbackTime(seconds) {
+            return "ПРОДОЛЖИТЬ С \(time)"
+        }
+        if entry.isFinished {
+            return "СЕРИЯ \(entry.episodeNumber) · ПРОСМОТРЕНО"
+        }
+        return "СЕРИЯ \(entry.episodeNumber)"
     }
 }

@@ -158,6 +158,45 @@ struct APIClient {
         }
     }
 
+    /// Настройки профиля: «О себе», пол, дата рождения, приватность и уведомления.
+    func updateProfileSettings(_ payload: [String: Any]) async throws {
+        try await requestVoid(
+            path: "/profile",
+            method: "PATCH",
+            jsonBody: payload,
+            requiresAuth: true
+        )
+    }
+
+    /// Смена никнейма выполняется отдельным запросом к пользователю.
+    func updateNickname(userID: Int, nickname: String) async throws {
+        try await requestVoid(
+            path: "/users/\(userID)",
+            method: "PATCH",
+            jsonBody: ["nickname": nickname],
+            requiresAuth: true
+        )
+    }
+
+    /// Сайт отправляет аватар как сырые байты изображения с Content-Type: data/raw.
+    func uploadAvatar(userID: Int, data: Data) async throws {
+        try await requestVoid(
+            path: "/users/\(userID)/avatar",
+            method: "PUT",
+            rawBody: data,
+            contentType: "data/raw",
+            requiresAuth: true
+        )
+    }
+
+    func deleteAvatar(userID: Int) async throws {
+        try await requestVoid(
+            path: "/users/\(userID)/avatar",
+            method: "DELETE",
+            requiresAuth: true
+        )
+    }
+
     // MARK: - Transport
 
     private func get<T: Decodable>(path: String, queryItems: [URLQueryItem] = []) async throws -> T {
@@ -196,6 +235,8 @@ struct APIClient {
         method: String = "GET",
         queryItems: [URLQueryItem] = [],
         jsonBody: [String: Any]? = nil,
+        rawBody: Data? = nil,
+        contentType: String? = nil,
         requiresAuth: Bool = false
     ) async throws {
         _ = try await perform(
@@ -203,6 +244,8 @@ struct APIClient {
             method: method,
             queryItems: queryItems,
             jsonBody: jsonBody,
+            rawBody: rawBody,
+            contentType: contentType,
             requiresAuth: requiresAuth
         )
     }
@@ -212,6 +255,8 @@ struct APIClient {
         method: String,
         queryItems: [URLQueryItem],
         jsonBody: [String: Any]?,
+        rawBody: Data? = nil,
+        contentType: String? = nil,
         requiresAuth: Bool
     ) async throws -> Data {
         guard var components = URLComponents(url: AppConfiguration.apiBaseURL, resolvingAgainstBaseURL: false) else {
@@ -239,7 +284,10 @@ struct APIClient {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
-        if let jsonBody {
+        if let rawBody {
+            request.setValue(contentType ?? "application/octet-stream", forHTTPHeaderField: "Content-Type")
+            request.httpBody = rawBody
+        } else if let jsonBody {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: jsonBody)
         }

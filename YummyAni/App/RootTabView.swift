@@ -3,6 +3,7 @@ import SwiftUI
 struct RootTabView: View {
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var deepLinkRouter: DeepLinkRouter
     @State private var selectedTab = 0
     @State private var showAccount = false
 
@@ -37,6 +38,50 @@ struct RootTabView: View {
         }
         .sheet(isPresented: $showAccount) {
             AccountSheet()
+        }
+        .fullScreenCover(item: $deepLinkRouter.target) { target in
+            DeepLinkAnimeView(animeID: target.id)
+        }
+        .overlay(alignment: .top) {
+            if deepLinkRouter.isResolving {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .tint(Theme.brand)
+                        .scaleEffect(0.8)
+
+                    Text("ОТКРЫВАЕМ ССЫЛКУ…")
+                        .font(.app(9, weight: .bold))
+                        .tracking(0.5)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(
+                    Capsule()
+                        .fill(Theme.surfaceRaised)
+                )
+                .overlay(
+                    Capsule()
+                        .stroke(Theme.stroke, lineWidth: 1)
+                )
+                .padding(.top, 6)
+                .allowsHitTesting(false)
+            }
+        }
+        .alert(
+            "Не удалось открыть ссылку",
+            isPresented: Binding(
+                get: { deepLinkRouter.errorMessage != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        deepLinkRouter.errorMessage = nil
+                    }
+                }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(deepLinkRouter.errorMessage ?? "")
         }
         .task {
             await account.restoreSession()

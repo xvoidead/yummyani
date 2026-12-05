@@ -6,6 +6,7 @@ import UIKit
 struct YummyAniApp: App {
     @StateObject private var library = LibraryStore()
     @StateObject private var account = AccountStore()
+    @StateObject private var deepLinkRouter = DeepLinkRouter()
 
     init() {
         Self.configureURLCache()
@@ -17,8 +18,12 @@ struct YummyAniApp: App {
             RootTabView()
                 .environmentObject(library)
                 .environmentObject(account)
+                .environmentObject(deepLinkRouter)
                 .preferredColorScheme(.dark)
                 .tint(Theme.brand)
+                .onOpenURL { url in
+                    deepLinkRouter.handle(url)
+                }
         }
     }
 

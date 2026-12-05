@@ -6,11 +6,21 @@ import WebKit
 /// внутри страницы с адресом yummyani.me. Плееры проверяют Referer и
 /// заголовки родительской страницы, поэтому прямая загрузка iframe-адреса
 /// часто возвращает 404 или пустой экран.
+///
+/// В каждый фрейм внедряется небольшой мост: он находит `<video>`,
+/// восстанавливает позицию, присылает прогресс и сообщает об окончании серии.
 struct WebPlayerView: UIViewRepresentable {
     let iframeURL: URL
+    let resumePosition: Double
+    let onProgress: (Double, Double?, Bool) -> Void
+    let onEnded: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator()
+        Coordinator(
+            resumePosition: resumePosition,
+            onProgress: onProgress,
+            onEnded: onEnded
+        )
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -20,6 +30,17 @@ struct WebPlayerView: UIViewRepresentable {
         configuration.allowsPictureInPictureMediaPlayback = true
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+
+        let userContentController = WKUserContentController()
+        userContentController.add(context.coordinator, name: Coordinator.messageName)
+        userContentController.addUserScript(
+            WKUserScript(
+                source: Self.bridgeScript(resumePosition: resumePosition),
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: false
+            )
+        )
+        configuration.userContentController = userContentController
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
@@ -36,16 +57,37 @@ struct WebPlayerView: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
+        context.coordinator.onProgress = onProgress
+        context.coordinator.onEnded = onEnded
+
         guard context.coordinator.loadedURL != iframeURL else { return }
         context.coordinator.load(iframeURL, in: webView)
     }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: Coordinator.messageName)
+        uiView.configuration.userContentController.removeAllUserScripts()
         uiView.stopLoading()
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+        static let messageName = "playerBridge"
+
         var loadedURL: URL?
+        var onProgress: (Double, Double?, Bool) -> Void
+        var onEnded: () -> Void
+
+        private let resumePosition: Double
+
+        init(
+            resumePosition: Double,
+            onProgress: @escaping (Double, Double?, Bool) -> Void,
+            onEnded: @escaping () -> Void
+        ) {
+            self.resumePosition = resumePosition
+            self.onProgress = onProgress
+            self.onEnded = onEnded
+        }
 
         func load(_ url: URL, in webView: WKWebView) {
             loadedURL = url
@@ -84,7 +126,7 @@ struct WebPlayerView: UIViewRepresentable {
                         width: 26px;
                         height: 26px;
                         border: 2px solid rgba(255,255,255,0.15);
-                        border-top-color: #FF6A3D;
+                        border-top-color: #FF6666;
                         border-radius: 50%;
                         animation: spin 0.9s linear infinite;
                     }
@@ -117,6 +159,34 @@ struct WebPlayerView: UIViewRepresentable {
             webView.loadHTMLString(html, baseURL: URL(string: "https://yummyani.me/"))
         }
 
+        func userContentController(
+            _ userContentController: WKUserContentController,
+            didReceive message: WKScriptMessage
+        ) {
+            guard message.name == Self.messageName,
+                  let body = message.body as? [String: Any],
+                  let type = body["type"] as? String else {
+                return
+            }
+
+            switch type {
+            case "progress":
+                let current = (body["currentTime"] as? NSNumber)?.doubleValue ?? 0
+                var duration: Double?
+                if let value = (body["duration"] as? NSNumber)?.doubleValue,
+                   value.isFinite,
+                   value > 0 {
+                    duration = value
+                }
+                let paused = body["paused"] as? Bool ?? false
+                onProgress(max(0, current), duration, paused)
+            case "ended":
+                onEnded()
+            default:
+                break
+            }
+        }
+
         func webView(
             _ webView: WKWebView,
             createWebViewWith configuration: WKWebViewConfiguration,
@@ -146,6 +216,109 @@ struct WebPlayerView: UIViewRepresentable {
                 .replacingOccurrences(of: "<", with: "&lt;")
                 .replacingOccurrences(of: ">", with: "&gt;")
         }
+    }
+
+    /// Мост работает в каждом фрейме, включая cross-origin iframe: WebKit
+    /// внедряет user script в контекст самого фрейма, поэтому можно напрямую
+    /// управлять его HTMLMediaElement.
+    private static func bridgeScript(resumePosition: Double) -> String {
+        let resume = max(0, resumePosition)
+        let resumeValue = String(format: "%.2f", resume)
+
+        return """
+        (function() {
+            if (window.__yummyAniBridge) { return; }
+            window.__yummyAniBridge = true;
+
+            var resumeAt = \(resumeValue);
+            var didSeek = false;
+            var lastSent = 0;
+
+            function send(type, payload) {
+                try {
+                    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.playerBridge) {
+                        payload = payload || {};
+                        payload.type = type;
+                        window.webkit.messageHandlers.playerBridge.postMessage(payload);
+                    }
+                } catch (e) {}
+            }
+
+            function isMedia(el) {
+                return el && (el.tagName === 'VIDEO' || el.tagName === 'AUDIO');
+            }
+
+            function maybeSeek(el) {
+                if (didSeek || resumeAt < 3 || !isMedia(el)) { return; }
+                var d = el.duration;
+                if (!isFinite(d) || d <= 0) { return; }
+                if (resumeAt >= d - 4) { return; }
+                try { el.currentTime = resumeAt; } catch (e) {}
+                didSeek = true;
+            }
+
+            function report(el, force) {
+                if (!isMedia(el)) { return; }
+                var now = Date.now();
+                if (!force && now - lastSent < 900) { return; }
+                maybeSeek(el);
+                var d = el.duration;
+                lastSent = now;
+                send('progress', {
+                    currentTime: el.currentTime || 0,
+                    duration: isFinite(d) && d > 0 ? d : 0,
+                    paused: !!el.paused
+                });
+            }
+
+            document.addEventListener('loadedmetadata', function(e) {
+                maybeSeek(e.target);
+                report(e.target, true);
+            }, true);
+
+            document.addEventListener('play', function(e) {
+                maybeSeek(e.target);
+                report(e.target, true);
+            }, true);
+
+            document.addEventListener('pause', function(e) {
+                report(e.target, true);
+            }, true);
+
+            document.addEventListener('timeupdate', function(e) {
+                report(e.target, false);
+            }, true);
+
+            document.addEventListener('ended', function(e) {
+                if (!isMedia(e.target)) { return; }
+                var d = e.target.duration;
+                if (!isFinite(d) || d <= 30) { return; }
+                report(e.target, true);
+                send('ended', {});
+            }, true);
+
+            document.addEventListener('visibilitychange', function() {
+                if (document.visibilityState !== 'hidden') { return; }
+                var media = document.querySelector('video');
+                if (media) { report(media, true); }
+            }, true);
+
+            window.addEventListener('pagehide', function() {
+                var media = document.querySelector('video');
+                if (media) { report(media, true); }
+            }, true);
+
+            setInterval(function() {
+                var media = document.querySelectorAll('video, audio');
+                for (var i = 0; i < media.length; i++) {
+                    if (!media[i].paused && media[i].currentTime > 0) {
+                        report(media[i], false);
+                        return;
+                    }
+                }
+            }, 1000);
+        })();
+        """
     }
 
     private static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"

@@ -12,6 +12,12 @@ struct PlayerView: View {
     let videos: [Video]
 
     @State private var selectedVideoID: Int
+    @State private var countdown: Int?
+    @State private var countdownTask: Task<Void, Never>?
+    @State private var lastProgressSave = Date.distantPast
+    @State private var lastPosition: Double = 0
+    @State private var lastDuration: Double?
+    @State private var lastPositionVideoID: Int?
 
     private let groups: [VideoGroup]
 
@@ -76,9 +82,13 @@ struct PlayerView: View {
             recordWatch()
         }
         .onDisappear {
+            countdownTask?.cancel()
+            countdownTask = nil
+            flushProgress()
             deactivateAudio()
         }
         .onChange(of: selectedVideoID) { _, _ in
+            cancelAutoNext()
             recordWatch()
         }
     }
@@ -154,12 +164,26 @@ struct PlayerView: View {
     // MARK: - Video
 
     private var stage: some View {
-        ZStack {
+        ZStack(alignment: .bottom) {
             Color.black
 
             if let video = selectedVideo {
-                VideoStage(video: video)
-                    .id(video.videoID)
+                VideoStage(
+                    video: video,
+                    resumePosition: resumePosition(for: video),
+                    onProgress: { position, duration, force in
+                        handleProgress(
+                            video: video,
+                            position: position,
+                            duration: duration,
+                            force: force
+                        )
+                    },
+                    onEnded: {
+                        handlePlaybackEnded(video: video)
+                    }
+                )
+                .id(video.videoID)
             } else {
                 VStack(spacing: 10) {
                     Image(systemName: "play.slash")
@@ -170,10 +194,68 @@ struct PlayerView: View {
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
+
+            if let countdown {
+                autoNextOverlay(countdown: countdown)
+                    .padding(10)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .aspectRatio(16.0 / 9.0, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .clipped()
+        .animation(.easeInOut(duration: 0.2), value: countdown)
+    }
+
+    private func autoNextOverlay(countdown: Int) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(nextVideo.flatMap { $0.episodeNumber }.map { "СЕРИЯ \($0)" } ?? "СЛЕДУЮЩАЯ СЕРИЯ")
+                    .font(.app(9, weight: .bold))
+                    .tracking(0.5)
+                    .foregroundStyle(Theme.brand)
+
+                Text("Автопереход через \(countdown)…")
+                    .font(.app(11, weight: .semibold))
+                    .foregroundStyle(Theme.textPrimary)
+            }
+
+            Spacer(minLength: 4)
+
+            Button("ОТМЕНА") {
+                cancelAutoNext()
+            }
+            .font(.app(9, weight: .bold))
+            .foregroundStyle(Theme.textSecondary)
+            .buttonStyle(.plain)
+
+            Button {
+                playNextEpisode()
+            } label: {
+                Text("СМОТРЕТЬ")
+                    .font(.app(9, weight: .bold))
+                    .tracking(0.3)
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Theme.accent)
+                    )
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.black.opacity(0.88))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .stroke(Theme.brand.opacity(0.65), lineWidth: 1)
+        )
+        .frame(maxWidth: 430)
     }
 
     // MARK: - Episode controls
@@ -235,7 +317,7 @@ struct PlayerView: View {
 
                 if let next = nextVideo {
                     Button {
-                        selectedVideoID = next.videoID
+                        selectVideo(next.videoID)
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "forward.fill")
@@ -323,7 +405,7 @@ struct PlayerView: View {
                 )
 
                 Button {
-                    selectedVideoID = video.videoID
+                    selectVideo(video.videoID)
                 } label: {
                     ZStack(alignment: .topTrailing) {
                         Text(episodeNumberLabel(for: video))
@@ -393,8 +475,14 @@ struct PlayerView: View {
             ?? group.videos.first
 
         if let match {
-            selectedVideoID = match.videoID
+            selectVideo(match.videoID)
         }
+    }
+
+    private func selectVideo(_ videoID: Int) {
+        guard videoID != selectedVideoID else { return }
+        cancelAutoNext()
+        selectedVideoID = videoID
     }
 
     private func episodeTitle(for video: Video) -> String {
@@ -425,6 +513,112 @@ struct PlayerView: View {
         )
     }
 
+    private func resumePosition(for video: Video) -> Double {
+        guard let entry = library.lastEpisode(for: anime.id),
+              entry.videoID == video.videoID,
+              let seconds = entry.resumeSeconds else {
+            return 0
+        }
+        return Double(seconds)
+    }
+
+    private func handleProgress(video: Video, position: Double, duration: Double?, force: Bool) {
+        // Пока плеер старой серии сообщает о закрытии, пользователь уже мог
+        // выбрать следующую. Не перезаписываем её позицию старой серией.
+        guard video.videoID == selectedVideoID else { return }
+        guard position.isFinite, position > 0.5 else { return }
+
+        lastPosition = position
+        lastDuration = duration ?? lastDuration
+        lastPositionVideoID = video.videoID
+
+        let now = Date()
+        guard force || now.timeIntervalSince(lastProgressSave) >= 4 else { return }
+        lastProgressSave = now
+
+        library.updateProgress(
+            animeID: anime.id,
+            title: anime.title,
+            animeURL: anime.animeURL,
+            posterURL: anime.poster?.cardURL,
+            video: video,
+            position: position,
+            duration: duration
+        )
+    }
+
+    /// Досохраняет позицию при закрытии плеера, в том числе для встроенных
+    /// веб-плееров, которые не всегда успевают прислать последний прогресс.
+    private func flushProgress() {
+        guard let video = selectedVideo,
+              lastPositionVideoID == video.videoID,
+              lastPosition > 0.5 else {
+            return
+        }
+        library.updateProgress(
+            animeID: anime.id,
+            title: anime.title,
+            animeURL: anime.animeURL,
+            posterURL: anime.poster?.cardURL,
+            video: video,
+            position: lastPosition,
+            duration: lastDuration
+        )
+    }
+
+    private func handlePlaybackEnded(video: Video) {
+        guard video.videoID == selectedVideoID else { return }
+        if let duration = video.duration, duration > 0 {
+            library.updateProgress(
+                animeID: anime.id,
+                title: anime.title,
+                animeURL: anime.animeURL,
+                posterURL: anime.poster?.cardURL,
+                video: video,
+                position: Double(duration),
+                duration: Double(duration)
+            )
+        }
+        startAutoNext()
+    }
+
+    private func startAutoNext() {
+        guard nextVideo != nil, countdown == nil else { return }
+
+        countdown = 5
+        countdownTask?.cancel()
+        countdownTask = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled else { return }
+                guard let current = countdown else { return }
+
+                if current <= 1 {
+                    playNextEpisode()
+                    return
+                }
+                countdown = current - 1
+            }
+        }
+    }
+
+    private func playNextEpisode() {
+        guard let next = nextVideo else {
+            cancelAutoNext()
+            return
+        }
+        countdownTask?.cancel()
+        countdownTask = nil
+        countdown = nil
+        selectVideo(next.videoID)
+    }
+
+    private func cancelAutoNext() {
+        countdownTask?.cancel()
+        countdownTask = nil
+        countdown = nil
+    }
+
     private func activateAudio() {
         do {
             let session = AVAudioSession.sharedInstance()
@@ -444,14 +638,27 @@ struct PlayerView: View {
 
 private struct VideoStage: View {
     let video: Video
+    let resumePosition: Double
+    let onProgress: (Double, Double?, Bool) -> Void
+    let onEnded: () -> Void
 
     var body: some View {
         Group {
             if let url = video.playableURL {
                 if video.isDirectMediaURL {
-                    DirectVideoStage(url: url)
+                    DirectVideoStage(
+                        url: url,
+                        resumePosition: resumePosition,
+                        onProgress: onProgress,
+                        onEnded: onEnded
+                    )
                 } else {
-                    WebPlayerView(iframeURL: url)
+                    WebPlayerView(
+                        iframeURL: url,
+                        resumePosition: resumePosition,
+                        onProgress: onProgress,
+                        onEnded: onEnded
+                    )
                 }
             } else {
                 VStack(spacing: 10) {
@@ -470,21 +677,108 @@ private struct VideoStage: View {
 
 private struct DirectVideoStage: View {
     let url: URL
+    let resumePosition: Double
+    let onProgress: (Double, Double?, Bool) -> Void
+    let onEnded: () -> Void
 
     @State private var player: AVPlayer
+    @State private var timeObserver: Any?
+    @State private var endObserver: NSObjectProtocol?
+    @State private var didStart = false
 
-    init(url: URL) {
+    init(
+        url: URL,
+        resumePosition: Double,
+        onProgress: @escaping (Double, Double?, Bool) -> Void,
+        onEnded: @escaping () -> Void
+    ) {
         self.url = url
+        self.resumePosition = resumePosition
+        self.onProgress = onProgress
+        self.onEnded = onEnded
         _player = State(initialValue: AVPlayer(url: url))
     }
 
     var body: some View {
         VideoPlayer(player: player)
             .onAppear {
-                player.play()
+                start()
             }
             .onDisappear {
+                removeObservers()
+                reportProgress(force: true)
                 player.pause()
             }
+    }
+
+    private func start() {
+        guard !didStart else { return }
+        didStart = true
+
+        let target = max(0, resumePosition)
+        let launch = {
+            installObservers()
+            player.play()
+        }
+
+        if target > 1 {
+            player.seek(
+                to: CMTime(seconds: target, preferredTimescale: 600),
+                toleranceBefore: .zero,
+                toleranceAfter: .zero
+            ) { _ in
+                DispatchQueue.main.async(execute: launch)
+            }
+        } else {
+            launch()
+        }
+    }
+
+    private func installObservers() {
+        removeObservers()
+
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 1, preferredTimescale: 600),
+            queue: .main
+        ) { _ in
+            reportProgress(force: false)
+        }
+
+        if let item = player.currentItem {
+            endObserver = NotificationCenter.default.addObserver(
+                forName: .AVPlayerItemDidPlayToEndTime,
+                object: item,
+                queue: .main
+            ) { _ in
+                reportProgress(force: true)
+                player.pause()
+                onEnded()
+            }
+        }
+    }
+
+    private func removeObservers() {
+        if let timeObserver {
+            player.removeTimeObserver(timeObserver)
+            self.timeObserver = nil
+        }
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
+    }
+
+    private func reportProgress(force: Bool) {
+        let position = player.currentTime().seconds
+        guard position.isFinite else { return }
+
+        var duration: Double?
+        if let itemDuration = player.currentItem?.duration.seconds,
+           itemDuration.isFinite,
+           itemDuration > 0 {
+            duration = itemDuration
+        }
+
+        onProgress(max(0, position), duration, force)
     }
 }

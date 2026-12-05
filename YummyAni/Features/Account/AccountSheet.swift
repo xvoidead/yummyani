@@ -9,6 +9,7 @@ struct AccountSheet: View {
     @State private var login = ""
     @State private var password = ""
     @State private var showLogoutConfirmation = false
+    @State private var showProfileEditor = false
     @FocusState private var focusedField: Field?
 
     private enum Field: Hashable {
@@ -65,6 +66,11 @@ struct AccountSheet: View {
             Button("Отмена", role: .cancel) {}
         } message: {
             Text("Локальные избранное и история останутся на устройстве.")
+        }
+        .sheet(isPresented: $showProfileEditor) {
+            if let profile = account.profile {
+                ProfileEditSheet(profile: profile)
+            }
         }
     }
 
@@ -251,6 +257,7 @@ struct AccountSheet: View {
             if let profile = account.profile {
                 profileHeader(profile)
                 statsRow
+                editProfileButton
             }
 
             SiteSectionBar(title: "Синхронизация")
@@ -359,6 +366,50 @@ struct AccountSheet: View {
         }
     }
 
+    private var editProfileButton: some View {
+        Button {
+            showProfileEditor = true
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: "pencil")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(width: 26, height: 26)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Theme.accent)
+                    )
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("РЕДАКТИРОВАТЬ ПРОФИЛЬ")
+                        .font(.app(11, weight: .bold))
+                        .tracking(0.4)
+                        .foregroundStyle(Theme.textPrimary)
+
+                    Text("Никнейм, фото, «О себе», приватность и уведомления")
+                        .font(.app(9, weight: .regular))
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.surface)
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+                    .stroke(Theme.brand.opacity(0.45), lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
     private var syncIcon: String {
         if account.syncError != nil {
             return "exclamationmark.triangle.fill"
@@ -397,7 +448,7 @@ struct AccountSheet: View {
     private func profileHeader(_ profile: UserProfile) -> some View {
         HStack(alignment: .center, spacing: 14) {
             Group {
-                if let avatar = profile.avatarURL {
+                if let avatar = account.avatarDisplayURL {
                     RemoteImage(url: avatar)
                 } else {
                     ZStack {
@@ -502,12 +553,22 @@ struct AccountSheet: View {
                 Rectangle().fill(Theme.stroke).frame(height: 1)
             }
 
+            if let sex = profile.sexText {
+                detailRow(title: "Пол", value: sex)
+                Rectangle().fill(Theme.stroke).frame(height: 1)
+            }
+
+            if let birthDate = profile.birthDateText {
+                detailRow(title: "Дата рождения", value: birthDate)
+                Rectangle().fill(Theme.stroke).frame(height: 1)
+            }
+
             if let registered = profile.registeredText {
                 detailRow(title: "Регистрация", value: registered)
                 Rectangle().fill(Theme.stroke).frame(height: 1)
             }
 
-            detailRow(title: "Приватность списков", value: privacyText(profile.listsPrivacy))
+            detailRow(title: "Приватность списков", value: profile.listsPrivacyText)
         }
         .padding(.horizontal, 12)
         .background(Theme.surface)
@@ -530,15 +591,6 @@ struct AccountSheet: View {
                 .multilineTextAlignment(.trailing)
         }
         .padding(.vertical, 10)
-    }
-
-    private func privacyText(_ value: String?) -> String {
-        switch value {
-        case "all": return "Открыты для всех"
-        case "friends": return "Только для друзей"
-        case "nobody": return "Скрыты"
-        default: return "По умолчанию"
-        }
     }
 
     // MARK: - Restore
