@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Р”РІСѓС…СѓСЂРѕРІРЅРµРІС‹Р№ РІС‹Р±РѕСЂ РѕР·РІСѓС‡РєРё Рё РїР»РµРµСЂР° РІ СЃС‚РёР»Рµ Apple TV+.
-/// РЎРЅР°С‡Р°Р»Р° РІС‹Р±РёСЂР°РµС‚СЃСЏ СЃС‚СѓРґРёСЏ/РѕР·РІСѓС‡РєР° Р±РµР· РґСѓР±Р»РёРєР°С‚РѕРІ, Р·Р°С‚РµРј (РµСЃР»Рё РґРѕСЃС‚СѓРїРЅРѕ
-/// РЅРµСЃРєРѕР»СЊРєРѕ РёСЃС‚РѕС‡РЅРёРєРѕРІ) вЂ” РєРѕРЅРєСЂРµС‚РЅС‹Р№ РїР»РµРµСЂ.
+/// Двухуровневый выбор озвучки и плеера в стиле Apple TV+.
+/// Сначала выбирается студия/озвучка без дубликатов, затем (если доступно
+/// несколько источников) — конкретный плеер.
 struct DubbingAndPlayerPicker: View {
     @EnvironmentObject private var library: LibraryStore
 
@@ -89,7 +89,7 @@ struct DubbingAndPlayerPicker: View {
                 Image(systemName: "waveform")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.brand)
-                Text("Р’СЃРµ (\(count))")
+                Text("Все (\(count))")
                     .font(.app(12.5, weight: .semibold))
                     .foregroundStyle(Theme.textPrimary)
                 Image(systemName: "chevron.up.chevron.down")
@@ -105,7 +105,7 @@ struct DubbingAndPlayerPicker: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("РћС‚РєСЂС‹С‚СЊ СЃРїРёСЃРѕРє РІСЃРµС… РѕР·РІСѓС‡РµРє")
+        .accessibilityLabel("Открыть список всех озвучек")
     }
 
     private func dubbingChip(option: DubbingOption) -> some View {
@@ -123,7 +123,7 @@ struct DubbingAndPlayerPicker: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             } label: {
                 Label(
-                    isPinned ? "РЈР±СЂР°С‚СЊ РѕР·РІСѓС‡РєСѓ РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ" : "РЎРґРµР»Р°С‚СЊ РѕР·РІСѓС‡РєРѕР№ РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ",
+                    isPinned ? "Убрать озвучку по умолчанию" : "Сделать озвучкой по умолчанию",
                     systemImage: isPinned ? "star.slash" : "star.fill"
                 )
             }
@@ -174,7 +174,7 @@ struct DubbingAndPlayerPicker: View {
                 HStack(spacing: 5) {
                     Image(systemName: "play.tv")
                         .font(.system(size: 11, weight: .semibold))
-                    Text("РџР»РµРµСЂ")
+                    Text("Плеер")
                         .font(.app(11.5, weight: .semibold))
                 }
                 .foregroundStyle(Theme.textTertiary)
@@ -193,7 +193,7 @@ struct DubbingAndPlayerPicker: View {
                                 .lineLimit(1)
 
                             if group.episodeCount != selectedDubbing?.maxEpisodeCount {
-                                Text("В· \(group.episodeCount)")
+                                Text("· \(group.episodeCount)")
                                     .font(.app(10.5, weight: .semibold))
                                     .foregroundStyle(isSelected ? Theme.brand.opacity(0.85) : Theme.textTertiary)
                             }
@@ -225,7 +225,7 @@ struct DubbingAndPlayerPicker: View {
                 .font(.app(12, weight: .semibold))
                 .foregroundStyle(Theme.textPrimary)
 
-            Text("В·")
+            Text("·")
                 .foregroundStyle(Theme.textTertiary)
 
             Text(group.cleanPlayer)
@@ -255,7 +255,7 @@ struct DubbingAndPlayerPicker: View {
     }
 }
 
-/// РџРѕР»РЅРѕС†РµРЅРЅС‹Р№ Р»РёСЃС‚ РїРѕРёСЃРєР° Рё РІС‹Р±РѕСЂР° РѕР·РІСѓС‡РєРё, РµСЃР»Рё РґРѕСЃС‚СѓРїРЅРѕ РјРЅРѕРіРѕ СЃС‚СѓРґРёР№.
+/// Полноценный лист поиска и выбора озвучки, если доступно много студий.
 private struct DubbingPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: LibraryStore
@@ -287,12 +287,12 @@ private struct DubbingPickerSheet: View {
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Theme.background.ignoresSafeArea())
-            .searchable(text: $searchText, prompt: "РџРѕРёСЃРє РѕР·РІСѓС‡РєРё РёР»Рё РїР»РµРµСЂР°")
-            .navigationTitle("Р’С‹Р±РѕСЂ РѕР·РІСѓС‡РєРё")
+            .searchable(text: $searchText, prompt: "Поиск озвучки или плеера")
+            .navigationTitle("Выбор озвучки")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Р—Р°РєСЂС‹С‚СЊ") { dismiss() }
+                    Button("Закрыть") { dismiss() }
                 }
             }
         }
@@ -357,7 +357,7 @@ private struct DubbingPickerSheet: View {
                 .font(.app(12, weight: .medium))
                 .foregroundStyle(Theme.textSecondary)
 
-            Text("В·")
+            Text("·")
                 .foregroundStyle(Theme.textTertiary)
 
             Text(option.playerNames.joined(separator: " / "))
@@ -369,7 +369,7 @@ private struct DubbingPickerSheet: View {
 
     private func episodeCountText(for option: DubbingOption) -> String {
         let count = option.maxEpisodeCount
-        let word = Formatters.plural(count, one: "СЃРµСЂРёСЏ", few: "СЃРµСЂРёРё", many: "СЃРµСЂРёР№")
+        let word = Formatters.plural(count, one: "серия", few: "серии", many: "серий")
         return "\(count) \(word)"
     }
 
@@ -388,6 +388,6 @@ private struct DubbingPickerSheet: View {
                 )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(isPinned ? "РЈР±СЂР°С‚СЊ РёР· РѕР·РІСѓС‡РµРє РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ" : "РЎРґРµР»Р°С‚СЊ РѕР·РІСѓС‡РєРѕР№ РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ")
+        .accessibilityLabel(isPinned ? "Убрать из озвучек по умолчанию" : "Сделать озвучкой по умолчанию")
     }
 }
