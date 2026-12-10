@@ -33,6 +33,8 @@ struct WebPlayerView: UIViewRepresentable {
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
 
+        AdBlocker.prepare()
+
         let userContentController = WKUserContentController()
         userContentController.add(context.coordinator, name: Coordinator.messageName)
         userContentController.addUserScript(
@@ -93,6 +95,8 @@ struct WebPlayerView: UIViewRepresentable {
         var onEnded: () -> Void
 
         private let resumePosition: Double
+        private var adRulesAttached = false
+        private var presentedURL: URL?
 
         init(
             resumePosition: Double,
@@ -106,8 +110,35 @@ struct WebPlayerView: UIViewRepresentable {
 
         func load(_ url: URL, in webView: WKWebView) {
             loadedURL = url
+            presentedURL = nil
             lastSeekID = nil
             lastPauseID = nil
+
+            // Реклама отсекается набором правил WebKit. Он компилируется один
+            // раз и кэшируется, но если это происходит впервые, страницу
+            // показываем только после подключения правил.
+            if AdBlocker.rules != nil {
+                attachAdRules(to: webView)
+                present(url, in: webView)
+                return
+            }
+
+            AdBlocker.prepare { [weak self, weak webView] _ in
+                guard let self, let webView else { return }
+                self.attachAdRules(to: webView)
+                self.present(url, in: webView)
+            }
+        }
+
+        private func attachAdRules(to webView: WKWebView) {
+            guard !adRulesAttached, let rules = AdBlocker.rules else { return }
+            webView.configuration.userContentController.add(rules)
+            adRulesAttached = true
+        }
+
+        private func present(_ url: URL, in webView: WKWebView) {
+            guard loadedURL == url, presentedURL != url else { return }
+            presentedURL = url
 
             let escaped = Self.escapeHTML(url.absoluteString)
             let html = """

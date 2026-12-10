@@ -12,6 +12,9 @@ struct YummyAniApp: App {
     init() {
         Self.configureURLCache()
         Self.configureAppearance()
+        // Заранее компилируем правила блокировки рекламы для веб-плеера,
+        // чтобы к моменту открытия серии они уже были готовы.
+        AdBlocker.prepare()
     }
 
     var body: some Scene {
