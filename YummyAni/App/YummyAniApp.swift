@@ -8,6 +8,7 @@ struct YummyAniApp: App {
     @StateObject private var account = AccountStore()
     @StateObject private var deepLinkRouter = DeepLinkRouter()
     @StateObject private var navigation = AppNavigation()
+    @StateObject private var playback = PlaybackCoordinator()
 
     init() {
         Self.configureURLCache()
@@ -24,6 +25,7 @@ struct YummyAniApp: App {
                 .environmentObject(account)
                 .environmentObject(deepLinkRouter)
                 .environmentObject(navigation)
+                .environmentObject(playback)
                 .preferredColorScheme(.dark)
                 .tint(Theme.brand)
                 .onOpenURL { url in

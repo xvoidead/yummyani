@@ -14,6 +14,7 @@ struct WebPlayerView: UIViewRepresentable {
     let resumePosition: Double
     let seekRequest: PlayerSeekRequest?
     let pauseRequest: PlayerPauseRequest?
+    let playRequest: PlayerPlayRequest?
     let onProgress: (Double, Double?, Bool) -> Void
     let onEnded: () -> Void
 
@@ -77,6 +78,11 @@ struct WebPlayerView: UIViewRepresentable {
             context.coordinator.lastPauseID = pauseRequest.id
             context.coordinator.pause(in: webView)
         }
+
+        if let playRequest, playRequest.id != context.coordinator.lastPlayID {
+            context.coordinator.lastPlayID = playRequest.id
+            context.coordinator.play(in: webView)
+        }
     }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
@@ -91,6 +97,7 @@ struct WebPlayerView: UIViewRepresentable {
         var loadedURL: URL?
         var lastSeekID: Int?
         var lastPauseID: Int?
+        var lastPlayID: Int?
         var onProgress: (Double, Double?, Bool) -> Void
         var onEnded: () -> Void
 
@@ -113,6 +120,7 @@ struct WebPlayerView: UIViewRepresentable {
             presentedURL = nil
             lastSeekID = nil
             lastPauseID = nil
+            lastPlayID = nil
 
             // Реклама отсекается набором правил WebKit. Он компилируется один
             // раз и кэшируется, но если это происходит впервые, страницу
@@ -216,6 +224,11 @@ struct WebPlayerView: UIViewRepresentable {
 
         func pause(in webView: WKWebView) {
             let script = "window.postMessage({ __yummyAniCommand: 'pause' }, '*');"
+            webView.evaluateJavaScript(script, completionHandler: nil)
+        }
+
+        func play(in webView: WKWebView) {
+            let script = "window.postMessage({ __yummyAniCommand: 'play' }, '*');"
             webView.evaluateJavaScript(script, completionHandler: nil)
         }
 
@@ -377,6 +390,29 @@ struct WebPlayerView: UIViewRepresentable {
                 }
             }
 
+            function playMedia() {
+                var list = document.querySelectorAll('video, audio');
+                for (var i = 0; i < list.length; i++) {
+                    try {
+                        var result = list[i].play();
+                        if (result && typeof result.catch === 'function') {
+                            result.catch(function() {});
+                        }
+                        report(list[i], true);
+                    } catch (e) {}
+                }
+                var frames = document.querySelectorAll('iframe');
+                for (var j = 0; j < frames.length; j++) {
+                    try {
+                        if (frames[j].contentWindow) {
+                            frames[j].contentWindow.postMessage({
+                                __yummyAniCommand: 'play'
+                            }, '*');
+                        }
+                    } catch (e) {}
+                }
+            }
+
             window.addEventListener('message', function(e) {
                 var data = e.data;
                 if (!data) { return; }
@@ -384,6 +420,8 @@ struct WebPlayerView: UIViewRepresentable {
                     seekMedia(Number(data.position));
                 } else if (data.__yummyAniCommand === 'pause') {
                     pauseMedia();
+                } else if (data.__yummyAniCommand === 'play') {
+                    playMedia();
                 }
             });
 

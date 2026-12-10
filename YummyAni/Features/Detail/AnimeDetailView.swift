@@ -7,6 +7,7 @@ struct AnimeDetailView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var account: AccountStore
     @EnvironmentObject private var navigation: AppNavigation
+    @EnvironmentObject private var playback: PlaybackCoordinator
     @StateObject private var viewModel: AnimeDetailViewModel
     @State private var descriptionExpanded = false
     @State private var playbackRequest: PlaybackRequest?
@@ -123,6 +124,13 @@ struct AnimeDetailView: View {
                     viewModel.syncSelectedGroup(forVideoID: videoID)
                 }
             )
+        }
+        .onChange(of: playback.mini?.id) { _, miniID in
+            // Плеер свернули в мини-окно — закрываем полноэкранную обложку,
+            // иначе она останется висеть поверх вкладок.
+            if miniID != nil {
+                playbackRequest = nil
+            }
         }
     }
 

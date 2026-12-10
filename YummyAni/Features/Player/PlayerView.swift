@@ -8,6 +8,7 @@ struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var account: AccountStore
+    @EnvironmentObject private var playback: PlaybackCoordinator
 
     let anime: Anime
     let videos: [Video]
@@ -15,6 +16,7 @@ struct PlayerView: View {
     let onVideoSelected: ((Int) -> Void)?
 
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var selectedVideoID: Int
     @State private var countdown: Int?
@@ -29,6 +31,10 @@ struct PlayerView: View {
     @State private var seekCounter = 0
     @State private var pauseRequest: PlayerPauseRequest?
     @State private var pauseCounter = 0
+    @State private var playRequest: PlayerPlayRequest?
+    @State private var playCounter = 0
+    @State private var pausedByScene = false
+    @State private var scenePausedAt: Date?
     @State private var handoffResume: (videoID: Int, seconds: Double)?
     @State private var dismissedEndingPrompt = false
     @State private var sleepMode: PlayerSleepMode = .off
@@ -45,6 +51,7 @@ struct PlayerView: View {
         anime: Anime,
         videos: [Video],
         initialVideoID: Int?,
+        initialResume: (videoID: Int, seconds: Double)? = nil,
         ambientColor: Color = Theme.brand,
         onVideoSelected: ((Int) -> Void)? = nil
     ) {
@@ -52,6 +59,7 @@ struct PlayerView: View {
         self.videos = videos
         self.ambientColor = ambientColor
         self.onVideoSelected = onVideoSelected
+        _handoffResume = State(initialValue: initialResume)
 
         let grouped = VideoGrouping.groups(from: videos)
         let fallback = grouped.first?.videos.first?.videoID ?? videos.first?.videoID ?? -1
@@ -158,17 +166,25 @@ struct PlayerView: View {
             episodeAndDubbingSheet
         }
         .onAppear {
+            playback.closeMiniIfNeeded()
+            UIApplication.shared.isIdleTimerDisabled = true
             activateAudio()
             recordWatch()
         }
         .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
             countdownTask?.cancel()
             countdownTask = nil
             sleepTask?.cancel()
             sleepTask = nil
             flushProgress()
             library.reloadWidgets()
-            deactivateAudio()
+            if playback.mini == nil {
+                deactivateAudio()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            handleScenePhase(phase)
         }
         .onChange(of: selectedVideoID) { _, newValue in
             onVideoSelected?(newValue)
@@ -224,6 +240,19 @@ struct PlayerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Закрыть плеер")
 
+            Button {
+                minimizePlayer()
+            } label: {
+                Image(systemName: "rectangle.compress.vertical")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .frame(width: 36, height: 36)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Свернуть в мини-плеер")
+
             VStack(alignment: .leading, spacing: 2) {
                 Text(anime.title)
                     .font(.app(14, weight: .bold))
@@ -257,18 +286,12 @@ struct PlayerView: View {
                 Button {
                     switchToAlternativePlayer()
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 11, weight: .bold))
-                        Text("Плеер")
-                            .font(.app(11, weight: .bold))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(Theme.textPrimary)
-                    .padding(.horizontal, 10)
-                    .frame(height: 36)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(width: 36, height: 36)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Переключить на другой плеер")
@@ -315,6 +338,18 @@ struct PlayerView: View {
                             .background(.ultraThinMaterial, in: Circle())
                     }
                     .buttonStyle(.plain)
+
+                    Button {
+                        minimizePlayer()
+                    } label: {
+                        Image(systemName: "rectangle.compress.vertical")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .frame(width: 34, height: 34)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Свернуть в мини-плеер")
 
                     VStack(alignment: .leading, spacing: 1) {
                         Text(anime.title)
@@ -553,6 +588,7 @@ struct PlayerView: View {
                     resumePosition: resumePosition(for: video),
                     seekRequest: seekRequest,
                     pauseRequest: pauseRequest,
+                    playRequest: playRequest,
                     onProgress: { position, duration, force in
                         handleProgress(
                             video: video,
@@ -1562,6 +1598,62 @@ struct PlayerView: View {
         countdown = nil
     }
 
+    /// Свернуть в мини-плеер: сохраняем позицию, отдаём сессию общему
+    /// координатору и закрываем полноэкранный плеер.
+    private func minimizePlayer() {
+        guard let video = selectedVideo else { return }
+        flushProgress()
+        playback.minimize(
+            anime: anime,
+            videos: videos,
+            videoID: video.videoID,
+            position: max(currentPosition, lastPosition),
+            ambientColor: ambientColor
+        )
+    }
+
+    /// Сворачивание приложения. Прямые mp4/m3u8 продолжают играть в
+    /// «картинке в картинке» (AVPlayerViewController запускает её сам),
+    /// встроенные веб-плееры ставим на паузу и возвращаем при возврате.
+    private func handleScenePhase(_ phase: ScenePhase) {
+        switch phase {
+        case .background:
+            flushProgress()
+            if selectedVideo?.isDirectMediaURL == true {
+                return
+            }
+            pauseForBackground()
+        case .active:
+            resumeAfterBackground()
+        default:
+            break
+        }
+    }
+
+    private func pauseForBackground() {
+        guard !pausedByScene else { return }
+        pausedByScene = true
+        scenePausedAt = Date()
+        pauseCounter += 1
+        pauseRequest = PlayerPauseRequest(id: pauseCounter)
+    }
+
+    private func resumeAfterBackground() {
+        guard pausedByScene else { return }
+        pausedByScene = false
+        defer { scenePausedAt = nil }
+
+        // Если приложение было свёрнуто давно, не включаем видео само:
+        // пользователь мог вернуться совсем за другим.
+        guard let pausedAt = scenePausedAt,
+              Date().timeIntervalSince(pausedAt) < 300 else {
+            return
+        }
+
+        playCounter += 1
+        playRequest = PlayerPlayRequest(id: playCounter)
+    }
+
     private func activateAudio() {
         do {
             let session = AVAudioSession.sharedInstance()
@@ -1590,6 +1682,10 @@ struct PlayerPauseRequest: Equatable {
     let id: Int
 }
 
+struct PlayerPlayRequest: Equatable {
+    let id: Int
+}
+
 enum PlayerSleepMode: Equatable {
     case off
     case afterEpisode
@@ -1601,6 +1697,7 @@ private struct VideoStage: View {
     let resumePosition: Double
     let seekRequest: PlayerSeekRequest?
     let pauseRequest: PlayerPauseRequest?
+    let playRequest: PlayerPlayRequest?
     let onProgress: (Double, Double?, Bool) -> Void
     let onEnded: () -> Void
 
@@ -1613,6 +1710,7 @@ private struct VideoStage: View {
                         resumePosition: resumePosition,
                         seekRequest: seekRequest,
                         pauseRequest: pauseRequest,
+                        playRequest: playRequest,
                         onProgress: onProgress,
                         onEnded: onEnded
                     )
@@ -1622,6 +1720,7 @@ private struct VideoStage: View {
                         resumePosition: resumePosition,
                         seekRequest: seekRequest,
                         pauseRequest: pauseRequest,
+                        playRequest: playRequest,
                         onProgress: onProgress,
                         onEnded: onEnded
                     )
@@ -1641,11 +1740,12 @@ private struct VideoStage: View {
     }
 }
 
-private struct DirectVideoStage: View {
+struct DirectVideoStage: View {
     let url: URL
     let resumePosition: Double
     let seekRequest: PlayerSeekRequest?
     let pauseRequest: PlayerPauseRequest?
+    let playRequest: PlayerPlayRequest?
     let onProgress: (Double, Double?, Bool) -> Void
     let onEnded: () -> Void
 
@@ -1659,6 +1759,7 @@ private struct DirectVideoStage: View {
         resumePosition: Double,
         seekRequest: PlayerSeekRequest?,
         pauseRequest: PlayerPauseRequest?,
+        playRequest: PlayerPlayRequest?,
         onProgress: @escaping (Double, Double?, Bool) -> Void,
         onEnded: @escaping () -> Void
     ) {
@@ -1666,13 +1767,14 @@ private struct DirectVideoStage: View {
         self.resumePosition = resumePosition
         self.seekRequest = seekRequest
         self.pauseRequest = pauseRequest
+        self.playRequest = playRequest
         self.onProgress = onProgress
         self.onEnded = onEnded
         _player = State(initialValue: AVPlayer(url: url))
     }
 
     var body: some View {
-        VideoPlayer(player: player)
+        PiPAwarePlayer(player: player)
             .onAppear {
                 start()
             }
@@ -1689,6 +1791,10 @@ private struct DirectVideoStage: View {
                 guard request != nil else { return }
                 reportProgress(force: true)
                 player.pause()
+            }
+            .onChange(of: playRequest) { _, request in
+                guard request != nil else { return }
+                player.play()
             }
     }
 
@@ -1773,5 +1879,28 @@ private struct DirectVideoStage: View {
         }
 
         onProgress(max(0, position), duration, force)
+    }
+}
+
+/// AVPlayerViewController вместо SwiftUI VideoPlayer нужен ради PiP:
+/// при сворачивании приложения он сам продолжает показ в «картинке в картинке».
+private struct PiPAwarePlayer: UIViewControllerRepresentable {
+    let player: AVPlayer
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        controller.player = player
+        controller.showsPlaybackControls = true
+        controller.allowsPictureInPicturePlayback = true
+        controller.canStartPictureInPictureAutomaticallyFromInline = true
+        controller.updatesNowPlayingInfoCenter = true
+        controller.videoGravity = .resizeAspect
+        return controller
+    }
+
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        if controller.player !== player {
+            controller.player = player
+        }
     }
 }

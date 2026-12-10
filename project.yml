@@ -58,6 +58,8 @@ targets:
         LSRequiresIPhoneOS: true
         LSApplicationCategoryType: public.app-category.entertainment
         ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes:
+          - audio
         YANIApplicationToken: $(YANI_APP_TOKEN)
         UIAppFonts:
           - OpenSans-Regular.ttf

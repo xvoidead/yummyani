@@ -5,6 +5,7 @@ struct RootTabView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var deepLinkRouter: DeepLinkRouter
     @EnvironmentObject private var navigation: AppNavigation
+    @EnvironmentObject private var playback: PlaybackCoordinator
     @State private var showAccount = false
 
     var body: some View {
@@ -37,6 +38,15 @@ struct RootTabView: View {
                 }
                 .tag(3)
             }
+            .fullScreenCover(item: $playback.fullscreen) { request in
+                PlayerView(
+                    anime: request.anime,
+                    videos: request.videos,
+                    initialVideoID: request.videoID,
+                    initialResume: (videoID: request.videoID, seconds: request.position),
+                    ambientColor: request.ambientColor
+                )
+            }
 
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
@@ -51,6 +61,16 @@ struct RootTabView: View {
         .sheet(isPresented: $showAccount) {
             AccountSheet()
         }
+        .overlay(alignment: .bottomTrailing) {
+            if let mini = playback.mini {
+                MiniPlayerView(session: mini)
+                    .padding(.trailing, 16)
+                    .padding(.bottom, navigation.isTabBarHidden ? 16 : 92)
+                    .transition(.scale(scale: 0.82, anchor: .bottomTrailing).combined(with: .opacity))
+                    .zIndex(2)
+            }
+        }
+        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: playback.mini?.id)
         .fullScreenCover(item: $deepLinkRouter.target) { target in
             DeepLinkAnimeView(animeID: target.id)
                 .id(target.id)
