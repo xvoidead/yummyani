@@ -62,87 +62,12 @@ struct DubbingAndPlayerPicker: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     if options.count > 2 {
-                        Button {
-                            showAllDubbings = true
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "waveform")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(Theme.brand)
-                                Text("Все (\(options.count))")
-                                    .font(.app(12.5, weight: .semibold))
-                                    .foregroundStyle(Theme.textPrimary)
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .foregroundStyle(Theme.textTertiary)
-                            }
-                            .padding(.horizontal, 12)
-                            .frame(height: 38)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .overlay(
-                                Capsule()
-                                    .stroke(Color.white.opacity(0.14), lineWidth: 1)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Открыть список всех озвучек")
+                        allDubbingsButton(count: options.count)
                     }
 
                     ForEach(options) { option in
-                        let isSelected = selectedDubbing?.id == option.id
-                        let isPinned = library.isPinnedDubbing(option.displayName)
-                        Button {
-                            selectDubbing(option)
-                        } label: {
-                            HStack(spacing: 6) {
-                                if isPinned {
-                                    Image(systemName: "star.fill")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(isSelected ? Color.white : Theme.rating)
-                                }
-
-                                Text(option.displayName)
-                                    .font(.app(13, weight: isSelected ? .bold : .semibold))
-                                    .foregroundStyle(isSelected ? Color.white : Theme.textPrimary)
-                                    .lineLimit(1)
-
-                                Text("\(option.maxEpisodeCount)")
-                                    .font(.app(10.5, weight: .bold))
-                                    .foregroundStyle(isSelected ? Color.white.opacity(0.88) : Theme.textTertiary)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(
-                                        Capsule()
-                                            .fill(isSelected ? Color.white.opacity(0.20) : Color.white.opacity(0.08))
-                                    )
-                            }
-                            .padding(.horizontal, 13)
-                            .frame(height: 38)
-                            .background(
-                                Capsule()
-                                    .fill(isSelected ? AnyShapeStyle(Theme.brand) : AnyShapeStyle(Material.ultraThinMaterial))
-                            )
-                            .overlay(
-                                Capsule()
-                                    .stroke(
-                                        isSelected ? Color.white.opacity(0.28) : (isPinned ? Theme.rating.opacity(0.55) : Color.white.opacity(0.10)),
-                                        lineWidth: 1
-                                    )
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button {
-                                library.togglePinnedDubbing(option.displayName)
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            } label: {
-                                Label(
-                                    isPinned ? "Убрать озвучку по умолчанию" : "Сделать озвучкой по умолчанию",
-                                    systemImage: isPinned ? "star.slash" : "star.fill"
-                                )
-                            }
-                        }
-                        .id(option.id)
+                        dubbingChip(option: option)
+                            .id(option.id)
                     }
                 }
                 .padding(.horizontal, horizontalPadding)
@@ -154,6 +79,93 @@ struct DubbingAndPlayerPicker: View {
                 }
             }
         }
+    }
+
+    private func allDubbingsButton(count: Int) -> some View {
+        Button {
+            showAllDubbings = true
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "waveform")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.brand)
+                Text("Все (\(count))")
+                    .font(.app(12.5, weight: .semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 38)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(Color.white.opacity(0.14), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Открыть список всех озвучек")
+    }
+
+    private func dubbingChip(option: DubbingOption) -> some View {
+        let isSelected = selectedDubbing?.id == option.id
+        let isPinned = library.isPinnedDubbing(option.displayName)
+        return Button {
+            selectDubbing(option)
+        } label: {
+            dubbingChipLabel(option: option, isSelected: isSelected, isPinned: isPinned)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                library.togglePinnedDubbing(option.displayName)
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            } label: {
+                Label(
+                    isPinned ? "Убрать озвучку по умолчанию" : "Сделать озвучкой по умолчанию",
+                    systemImage: isPinned ? "star.slash" : "star.fill"
+                )
+            }
+        }
+    }
+
+    private func dubbingChipLabel(option: DubbingOption, isSelected: Bool, isPinned: Bool) -> some View {
+        HStack(spacing: 6) {
+            if isPinned {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(isSelected ? Color.white : Theme.rating)
+            }
+
+            Text(option.displayName)
+                .font(.app(13, weight: isSelected ? .bold : .semibold))
+                .foregroundStyle(isSelected ? Color.white : Theme.textPrimary)
+                .lineLimit(1)
+
+            Text("\(option.maxEpisodeCount)")
+                .font(.app(10.5, weight: .bold))
+                .foregroundStyle(isSelected ? Color.white.opacity(0.88) : Theme.textTertiary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(
+                    Capsule()
+                        .fill(isSelected ? Color.white.opacity(0.20) : Color.white.opacity(0.08))
+                )
+        }
+        .padding(.horizontal, 13)
+        .frame(height: 38)
+        .background(
+            Capsule()
+                .fill(isSelected ? AnyShapeStyle(Theme.brand) : AnyShapeStyle(Material.ultraThinMaterial))
+        )
+        .overlay(
+            Capsule()
+                .stroke(
+                    isSelected ? Color.white.opacity(0.28) : (isPinned ? Theme.rating.opacity(0.55) : Color.white.opacity(0.10)),
+                    lineWidth: 1
+                )
+        )
     }
 
     private func playerRow(players: [VideoGroup]) -> some View {
@@ -269,75 +281,7 @@ private struct DubbingPickerSheet: View {
         NavigationStack {
             List {
                 ForEach(filtered) { option in
-                    let isSelected = option.id == selectedDubbingID
-                    let isPinned = library.isPinnedDubbing(option.displayName)
-                    HStack(spacing: 12) {
-                        Button {
-                            if let target = VideoGrouping.preferredGroup(
-                                in: option,
-                                matchingEpisode: currentEpisodeNumber,
-                                preferredPlayer: preferredPlayer
-                            ) {
-                                onSelect(target)
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack(spacing: 6) {
-                                        Text(option.displayName)
-                                            .font(.app(15, weight: .semibold))
-                                            .foregroundStyle(Theme.textPrimary)
-
-                                        if isSelected {
-                                            Image(systemName: "checkmark.circle.fill")
-                                                .font(.system(size: 14, weight: .bold))
-                                                .foregroundStyle(Theme.brand)
-                                        }
-                                    }
-
-                                    HStack(spacing: 6) {
-                                        Text("\(option.maxEpisodeCount) \(Formatters.plural(option.maxEpisodeCount, one: "серия", few: "серии", many: "серий"))")
-                                            .font(.app(12, weight: .medium))
-                                            .foregroundStyle(Theme.textSecondary)
-
-                                        Text("·")
-                                            .foregroundStyle(Theme.textTertiary)
-
-                                        Text(option.playerNames.joined(separator: " / "))
-                                            .font(.app(12, weight: .medium))
-                                            .foregroundStyle(Theme.textTertiary)
-                                            .lineLimit(1)
-                                    }
-                                }
-
-                                Spacer(minLength: 8)
-                            }
-                            .padding(.vertical, 4)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            library.togglePinnedDubbing(option.displayName)
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        } label: {
-                            Image(systemName: isPinned ? "star.fill" : "star")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(isPinned ? Theme.rating : Theme.textTertiary)
-                                .frame(width: 34, height: 34)
-                                .background(
-                                    Circle()
-                                        .fill(isPinned ? Theme.rating.opacity(0.14) : Color.white.opacity(0.06))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(isPinned ? "Убрать из озвучек по умолчанию" : "Сделать озвучкой по умолчанию")
-                    }
-                    .listRowBackground(
-                        isSelected
-                            ? Theme.brand.opacity(0.12)
-                            : Theme.surface.opacity(0.7)
-                    )
+                    row(for: option)
                 }
             }
             .listStyle(.insetGrouped)
@@ -353,5 +297,97 @@ private struct DubbingPickerSheet: View {
             }
         }
         .preferredColorScheme(.dark)
+    }
+
+    private func row(for option: DubbingOption) -> some View {
+        let isSelected = option.id == selectedDubbingID
+        let isPinned = library.isPinnedDubbing(option.displayName)
+        return HStack(spacing: 12) {
+            Button {
+                select(option)
+            } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        titleLine(for: option, isSelected: isSelected)
+                        metaLine(for: option)
+                    }
+
+                    Spacer(minLength: 8)
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            pinButton(for: option, isPinned: isPinned)
+        }
+        .listRowBackground(
+            isSelected
+                ? Theme.brand.opacity(0.12)
+                : Theme.surface.opacity(0.7)
+        )
+    }
+
+    private func select(_ option: DubbingOption) {
+        guard let target = VideoGrouping.preferredGroup(
+            in: option,
+            matchingEpisode: currentEpisodeNumber,
+            preferredPlayer: preferredPlayer
+        ) else { return }
+        onSelect(target)
+    }
+
+    private func titleLine(for option: DubbingOption, isSelected: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text(option.displayName)
+                .font(.app(15, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+
+            if isSelected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Theme.brand)
+            }
+        }
+    }
+
+    private func metaLine(for option: DubbingOption) -> some View {
+        HStack(spacing: 6) {
+            Text(episodeCountText(for: option))
+                .font(.app(12, weight: .medium))
+                .foregroundStyle(Theme.textSecondary)
+
+            Text("·")
+                .foregroundStyle(Theme.textTertiary)
+
+            Text(option.playerNames.joined(separator: " / "))
+                .font(.app(12, weight: .medium))
+                .foregroundStyle(Theme.textTertiary)
+                .lineLimit(1)
+        }
+    }
+
+    private func episodeCountText(for option: DubbingOption) -> String {
+        let count = option.maxEpisodeCount
+        let word = Formatters.plural(count, one: "серия", few: "серии", many: "серий")
+        return "\(count) \(word)"
+    }
+
+    private func pinButton(for option: DubbingOption, isPinned: Bool) -> some View {
+        Button {
+            library.togglePinnedDubbing(option.displayName)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        } label: {
+            Image(systemName: isPinned ? "star.fill" : "star")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(isPinned ? Theme.rating : Theme.textTertiary)
+                .frame(width: 34, height: 34)
+                .background(
+                    Circle()
+                        .fill(isPinned ? Theme.rating.opacity(0.14) : Color.white.opacity(0.06))
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isPinned ? "Убрать из озвучек по умолчанию" : "Сделать озвучкой по умолчанию")
     }
 }

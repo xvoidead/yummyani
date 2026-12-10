@@ -188,9 +188,9 @@ final class LibraryStore: ObservableObject {
                 listWeight = 3
             } else {
                 switch item.list {
-                case .completed: listWeight = 3
+                case .watched: listWeight = 3
                 case .watching: listWeight = 2
-                case .planned, .onHold: listWeight = 1
+                case .planned, .postponed: listWeight = 1
                 case .dropped, nil: listWeight = 0
                 }
             }
