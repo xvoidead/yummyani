@@ -44,6 +44,7 @@ struct PlayerView: View {
     @State private var isTheaterMode = false
     @State private var showEpisodeSheet = false
     @State private var isLandscapeHUDVisible = true
+    @State private var collapseDrag: CGFloat = 0
 
     private let groups: [VideoGroup]
 
@@ -120,6 +121,7 @@ struct PlayerView: View {
 
             VStack(spacing: 0) {
                 if !isCompactHeight {
+                    collapseHandle
                     topBar
                 }
 
@@ -158,6 +160,7 @@ struct PlayerView: View {
                     landscapeHUD
                 }
             }
+            .offset(y: max(0, collapseDrag))
         }
         .animation(.spring(response: 0.32, dampingFraction: 0.88), value: isTheaterMode)
         .animation(.easeInOut(duration: 0.2), value: isLandscapeHUDVisible)
@@ -322,6 +325,48 @@ struct PlayerView: View {
         .padding(.horizontal, Theme.contentPadding)
         .padding(.top, 8)
         .padding(.bottom, 6)
+        .simultaneousGesture(collapseGesture)
+    }
+
+    /// Маленькая «ручка» над верхней панелью: за неё удобно тянуть вниз,
+    /// чтобы свернуть плеер в мини-окно — как системный лист.
+    private var collapseHandle: some View {
+        ZStack {
+            Capsule()
+                .fill(Color.white.opacity(0.35))
+                .frame(width: 40, height: 5)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 22)
+        .contentShape(Rectangle())
+        .gesture(collapseGesture)
+        .accessibilityLabel("Потяните вниз, чтобы свернуть плеер")
+    }
+
+    /// Свайп вниз по верхней панели или ручке. Если потянуть достаточно
+    /// далеко — серия уходит в мини-плеер, иначе панель пружинит обратно.
+    private var collapseGesture: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged { value in
+                let dy = value.translation.height
+                let dx = value.translation.width
+                guard dy > 12, dy > abs(dx) else { return }
+                collapseDrag = dy * 0.9
+            }
+            .onEnded { value in
+                let dy = value.translation.height
+                let dx = value.translation.width
+                let predicted = value.predictedEndTranslation.height
+                let isDownward = dy > 0 && dy > abs(dx)
+                if isDownward && (dy > 110 || predicted > 200) {
+                    collapseDrag = 0
+                    minimizePlayer()
+                } else {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        collapseDrag = 0
+                    }
+                }
+            }
     }
 
     private var landscapeHUD: some View {
@@ -451,6 +496,7 @@ struct PlayerView: View {
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
                 .transition(.move(edge: .top).combined(with: .opacity))
+                .simultaneousGesture(collapseGesture)
             } else {
                 Spacer()
                 Button {
@@ -1009,6 +1055,7 @@ struct PlayerView: View {
             .buttonStyle(.plain)
             .disabled(nextVideo == nil)
         }
+        .simultaneousGesture(collapseGesture)
     }
 
     private var seekQuickBar: some View {

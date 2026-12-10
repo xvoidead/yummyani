@@ -18,6 +18,7 @@ struct MiniPlayerView: View {
     @State private var lastPosition: Double = 0
     @State private var lastDuration: Double?
     @State private var lastSavedAt = Date.distantPast
+    @State private var dragOffset: CGFloat = 0
 
     private var video: Video? {
         session.videos.first(where: { $0.videoID == session.videoID })
@@ -58,6 +59,8 @@ struct MiniPlayerView: View {
         )
         .shadow(color: .black.opacity(0.5), radius: 18, y: 8)
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .offset(y: max(0, dragOffset))
+        .gesture(dragToClose)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Мини-плеер. Нажмите, чтобы развернуть")
         .onAppear {
@@ -129,10 +132,32 @@ struct MiniPlayerView: View {
     }
 
     private func close() {
+        dragOffset = 0
         saveProgress(force: true)
         library.reloadWidgets()
         playback.closeMini()
         PlaybackAudioSession.deactivate()
+    }
+
+    /// Свайп вниз по мини-окну закрывает просмотр — так же, как смахивают
+    /// уведомление или системный мини-плеер.
+    private var dragToClose: some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .global)
+            .onChanged { value in
+                let dy = value.translation.height
+                guard dy > 0, dy > abs(value.translation.width) else { return }
+                dragOffset = dy
+            }
+            .onEnded { value in
+                let dy = value.translation.height
+                if dy > 70 || value.predictedEndTranslation.height > 140 {
+                    close()
+                } else {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                        dragOffset = 0
+                    }
+                }
+            }
     }
 
     private func expand() {
